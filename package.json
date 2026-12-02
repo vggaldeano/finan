@@ -1,11 +1,53 @@
 {
-  "devDependencies": {
-    "prisma": "^8.0.0-rc.33"
+  "name": "finan",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "test": "vitest run",
+    "postinstall": "prisma generate",
+    "db:deploy": "prisma migrate deploy",
+    "db:status": "prisma migrate status",
+    "import:planilha": "tsx scripts/import-planilha.ts",
+    "user:create": "tsx scripts/users.ts create",
+    "user:password": "tsx scripts/users.ts password",
+    "user:list": "tsx scripts/users.ts list",
+    "user:unlock": "tsx scripts/users.ts unlock"
+  },
+  "engines": {
+    "node": ">=20.9"
   },
   "dependencies": {
-    "@prisma/client": "^7.10.1"
+    "@node-rs/argon2": "^2.2.2",
+    "@prisma/adapter-mariadb": "^7.10.1",
+    "@prisma/client": "^7.10.1",
+    "dotenv": "^18.0.10",
+    "exceljs": "^4.4.0",
+    "next": "16.4.6",
+    "prisma": "^7.10.1",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "server-only": "^0.0.1",
+    "tsx": "^4.23.15",
+    "zod": "^4.6.7"
   },
-  "scripts": {
-    "postinstall": "prisma skills sync || exit 0"
+  "devDependencies": {
+    "@tailwindcss/turbopack": "4.3.3",
+    "@types/node": "^24.19.4",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "16.4.6",
+    "tailwindcss": "4.3.3",
+    "typescript": "^5",
+    "vitest": "^5.1.2"
+  },
+  "allowScripts": {
+    "prisma@7.10.1": true,
+    "@prisma/engines@7.10.1": true,
+    "esbuild@0.28.2": true
   }
 }

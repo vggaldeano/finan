@@ -1,8 +1,23 @@
 # Modelo de Dados (Prisma/MySQL)
-Tabelas principais:
-- User & Account & Session (Auth.js)
-- Category
-- MonthlyPeriod (Snapshot de saldos, opcional dependendo da performance)
-- Transaction (Unifica receitas e despesas)
-- RecurrenceRule (Para salário, internet, etc)
-- InstallmentPlan (Para compras parceladas)
+Schema: `prisma/schema.prisma`. Valores em `Decimal(12,2)`; o mês de competência é um `DATE` do dia 1.
+
+- **User** — usuário, nome, hash da senha, contador de falhas e bloqueio
+- **Session** — id = SHA-256 do token do cookie, validade, último uso, navegador
+- **LoginAttempt** — histórico de tentativas (limite por usuário e por IP)
+- **Household / HouseholdMember** — o orçamento da família e quem participa dele
+- **PaymentMethod** — contas e cartões (Nubank, Itaú, …)
+- **Category** — opcional, para relatórios futuros
+- **Transaction** — receitas e despesas (tipo, valor, mês, dia, status Pendente/Agendado/Pago,
+  conta, parcela n/N, recorrência, `importKey` da planilha)
+- **InstallmentPlan** — compra parcelada; ao criar, gera uma Transaction por parcela
+- **RecurrenceRule** — lançamento fixo mensal; `generatedUntil` registra até onde já gerou, para um
+  lançamento apagado não voltar
+
+## Migrações na Hostinger
+O usuário MySQL da hospedagem compartilhada não pode criar bancos, então `prisma migrate dev` (que usa
+um banco temporário) não funciona. Para mudar o schema:
+
+```
+npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script > prisma/migrations/<AAAAMMDDhhmmss>_<nome>/migration.sql
+npm run db:deploy
+```

@@ -1,9 +1,19 @@
 # Roadmap de Implementação
-1. Configurar Cursor, WSL e Ubuntu
-2. Criar projeto Next.js e repositório GitHub
-3. Configurar MySQL (Hostinger) e Prisma
-4. Implementar login Google (Auth.js)
-5. Criar lançamentos básicos (CRUD)
-6. Implementar parcelamentos e recorrências
-7. Construir dashboard mobile e saldo
-8. Publicar na Hostinger
+1. ✅ Projeto Next.js + repositório GitHub
+2. ✅ MySQL (Hostinger) e Prisma — migrações aplicadas
+3. ✅ Login com usuário e senha (Argon2id, sessões, bloqueio de tentativas)
+4. ✅ Lançamentos (CRUD), status, contas/cartões
+5. ✅ Parcelamentos e recorrências
+6. ✅ Tela do mês (mobile), relatórios, ajustes
+7. ✅ PWA (manifest, ícones, service worker)
+8. ✅ Importador da planilha (72 meses conferidos)
+9. ⏳ Criar usuários e importar o histórico no banco
+10. ⏳ Publicar na Hostinger (Node.js Web App)
+
+## Publicação na Hostinger (Node.js Web App)
+- hPanel → Websites → Node.js → criar app a partir do repositório GitHub
+- Versão do Node: 22 ou mais nova
+- Variável de ambiente: `DATABASE_URL` (no servidor o host normalmente é `localhost`)
+- Comando de build: `npm ci && npm run db:deploy && npm run build`
+- Comando de início: `npm start`
+- Depois de publicar: criar os usuários (`npm run user:create`) apontando para o banco de produção

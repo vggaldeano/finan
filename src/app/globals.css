@@ -1,0 +1,115 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --surface-2: #f0f2f5;
+  --border: #e3e6eb;
+  --ink-1: #14171c;
+  --ink-2: #3d4450;
+  --ink-3: #6b7380;
+  --brand: #0f766e;
+  --brand-strong: #0b5e58;
+  --brand-soft: #e3f3f1;
+  --positive: #0f7b45;
+  --positive-soft: #e4f4ea;
+  --negative: #c0362c;
+  --negative-soft: #fbe9e7;
+  --warning: #9a6200;
+  --warning-soft: #fdf3dc;
+  --info: #2f5fb3;
+  --info-soft: #e6eefb;
+  /* gráficos (paleta validada: azul/laranja categórico, azul/vermelho divergente) */
+  --chart-1: #257de0;
+  --chart-2: #f47230;
+  --chart-neg: #ec4647;
+  --chart-grid: #e7e7e7;
+  --chart-axis: #c2c2c2;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e1013;
+    --surface: #171a1f;
+    --surface-2: #20242a;
+    --border: #2b3038;
+    --ink-1: #eef0f3;
+    --ink-2: #c3c8d0;
+    --ink-3: #8b93a0;
+    --brand: #2bb3a6;
+    --brand-strong: #4cc9bc;
+    --brand-soft: #123532;
+    --positive: #46c483;
+    --positive-soft: #133524;
+    --negative: #f0776d;
+    --negative-soft: #3d1a17;
+    --warning: #e3a93b;
+    --warning-soft: #3a2c10;
+    --info: #79a3ef;
+    --info-soft: #18263f;
+    --chart-1: #338ced;
+    --chart-2: #e76624;
+    --chart-neg: #eb6263;
+    --chart-grid: #303030;
+    --chart-axis: #474747;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-border: var(--border);
+  --color-ink-1: var(--ink-1);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-soft: var(--brand-soft);
+  --color-positive: var(--positive);
+  --color-positive-soft: var(--positive-soft);
+  --color-negative: var(--negative);
+  --color-negative-soft: var(--negative-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink-1);
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@layer components {
+  .card {
+    @apply rounded-2xl border border-border bg-surface;
+  }
+  .field {
+    @apply h-12 w-full rounded-xl border border-border bg-surface px-3.5 text-base text-ink-1 outline-none transition placeholder:text-ink-3 focus:border-brand focus:ring-2 focus:ring-brand/25;
+  }
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-4 font-semibold text-white transition active:scale-[0.98] disabled:opacity-60;
+  }
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-surface px-4 font-medium text-ink-1 transition active:scale-[0.98] disabled:opacity-60;
+  }
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-3 font-medium text-ink-2 transition hover:bg-surface-2 active:scale-[0.98];
+  }
+  .chip {
+    @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium;
+  }
+}
