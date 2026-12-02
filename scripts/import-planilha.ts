@@ -126,7 +126,7 @@ async function main() {
     if (!household) throw new Error(`Orçamento ${args.household} não encontrado`);
 
     const existing = await db.transaction.count({
-      where: { householdId: household.id, importKey: { startsWith: IMPORT_PREFIX } },
+      where: { householdId: household.id, importKey: { not: null } },
     });
     if (existing > 0 && !args.replace) {
       throw new Error(`Já existem ${existing} lançamentos importados. Use --replace para importar de novo.`);
@@ -136,12 +136,12 @@ async function main() {
       async (tx) => {
         if (existing > 0) {
           const planIds = await tx.transaction.findMany({
-            where: { householdId: household.id, importKey: { startsWith: IMPORT_PREFIX }, installmentPlanId: { not: null } },
+            where: { householdId: household.id, importKey: { not: null }, installmentPlanId: { not: null } },
             select: { installmentPlanId: true },
             distinct: ["installmentPlanId"],
           });
           await tx.transaction.deleteMany({
-            where: { householdId: household.id, importKey: { startsWith: IMPORT_PREFIX } },
+            where: { householdId: household.id, importKey: { not: null } },
           });
           // remove parcelamentos que ficaram sem lançamentos
           for (const { installmentPlanId } of planIds) {

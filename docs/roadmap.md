@@ -7,7 +7,7 @@
 6. ✅ Tela do mês (mobile), relatórios, ajustes
 7. ✅ PWA (manifest, ícones, service worker)
 8. ✅ Importador da planilha (72 meses conferidos)
-9. ⏳ Criar usuários e importar o histórico no banco
+9. ✅ Usuários criados e histórico importado (1.540 lançamentos, 63 parcelamentos)
 10. ⏳ Publicar na Hostinger (Node.js Web App)
 
 ## Publicação na Hostinger (Node.js Web App)
