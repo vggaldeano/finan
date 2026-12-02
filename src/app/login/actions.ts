@@ -24,7 +24,14 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
   const username = String(formData.get("username") ?? "").slice(0, 64);
   if (!parsed.success) return { error: "Informe usuário e senha.", username };
 
-  const result = await authenticate(parsed.data.username, parsed.data.password, await clientIp());
+  let result: Awaited<ReturnType<typeof authenticate>>;
+  try {
+    result = await authenticate(parsed.data.username, parsed.data.password, await clientIp());
+    if (result.ok) await createSession(result.userId);
+  } catch (err) {
+    console.error("[login] falha no servidor:", err);
+    return { error: "Não foi possível entrar agora (erro no servidor). Tente de novo em instantes.", username };
+  }
   if (!result.ok) {
     return {
       error:
@@ -34,7 +41,6 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
       username,
     };
   }
-  await createSession(result.userId);
   redirect(safeNextPath(parsed.data.next));
 }
 
