@@ -53,6 +53,16 @@ export const IconChevronRight = (p: P) => (
     <path d="M9 18l6-6-6-6" />
   </svg>
 );
+export const IconPencil = (p: P) => (
+  <svg {...base} {...p}>
+    <path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19l-4 1zM14.5 6.5l3 3" />
+  </svg>
+);
+export const IconBell = (p: P) => (
+  <svg {...base} {...p}>
+    <path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15L6 16.5zM10 20.5a2.2 2.2 0 0 0 4 0" />
+  </svg>
+);
 export const IconCheck = (p: P) => (
   <svg {...base} {...p}>
     <path d="M5 12.5l4.5 4.5L19 7.5" />

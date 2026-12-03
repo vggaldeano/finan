@@ -27,9 +27,10 @@ model User {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
-  sessions     Session[]
-  memberships  HouseholdMember[]
-  transactions Transaction[]     @relation("TransactionCreatedBy")
+  sessions      Session[]
+  memberships   HouseholdMember[]
+  transactions  Transaction[]     @relation("TransactionCreatedBy")
+  notifications Notification[]    @relation("NotificationRecipient")
 }
 
 model Session {
@@ -68,9 +69,13 @@ enum MemberRole {
 }
 
 model Household {
-  id        String   @id @default(cuid())
-  name      String
-  createdAt DateTime @default(now())
+  id                String    @id @default(cuid())
+  name              String
+  /// Mês (dia 1) em que o saldo acumulado recomeça. Nulo = soma todo o histórico.
+  balanceStartMonth DateTime? @db.Date
+  /// Saldo no começo de balanceStartMonth, antes dos lançamentos do mês.
+  openingBalance    Decimal   @default(0) @db.Decimal(12, 2)
+  createdAt         DateTime  @default(now())
 
   members          HouseholdMember[]
   paymentMethods   PaymentMethod[]
@@ -78,6 +83,7 @@ model Household {
   transactions     Transaction[]
   installmentPlans InstallmentPlan[]
   recurrenceRules  RecurrenceRule[]
+  notifications    Notification[]
 }
 
 model HouseholdMember {
@@ -229,4 +235,45 @@ model RecurrenceRule {
   transactions  Transaction[]
 
   @@index([householdId])
+}
+
+// ---------------------------------------------------------------------------
+// Notificações (sino)
+// ---------------------------------------------------------------------------
+
+enum NotificationType {
+  /// Conta a vencer (véspera ou no dia).
+  DUE
+  /// Alteração feita por outra pessoa da família.
+  CHANGE
+}
+
+/// Uma linha por destinatário. O texto é gravado pronto: continua legível se o item for excluído.
+model Notification {
+  id            String           @id @default(cuid())
+  householdId   String
+  /// Quem recebe.
+  userId        String
+  /// Quem fez a alteração (nulo em contas a vencer).
+  actorId       String?
+  type          NotificationType
+  /// Sem valores em R$: este texto também pode ir para a tela bloqueada do celular.
+  title         String           @db.VarChar(255)
+  detail        String?          @db.Text
+  month         DateTime?        @db.Date
+  /// Sem chave estrangeira de propósito: o lançamento pode ser excluído.
+  transactionId String?
+  /// Mudança de situação ("PENDING>PAID"), para o "Desfazer" remover a notificação.
+  action        String?          @db.VarChar(40)
+  /// Impede repetir o mesmo aviso de vencimento.
+  dedupeKey     String?          @unique
+  readAt        DateTime?
+  createdAt     DateTime         @default(now())
+
+  household Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  user      User      @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+  @@index([userId, createdAt])
+  @@index([householdId, transactionId])
 }

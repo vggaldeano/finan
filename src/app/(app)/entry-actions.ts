@@ -4,9 +4,11 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth/require-user";
 import { db } from "@/lib/db";
+import { entryUpdateText, statusChangeText } from "@/lib/change-text";
 import { ensureRecurrences, recurrenceHorizon } from "@/lib/finance";
-import { centsToDecimalString, toCents } from "@/lib/money";
-import { addMonths, compareMonths, dateToMonthKey, isMonthKey, monthToDate } from "@/lib/month";
+import { centsToDecimalString, formatBRL, toCents } from "@/lib/money";
+import { addMonths, compareMonths, dateToMonthKey, isMonthKey, monthLabel, monthToDate } from "@/lib/month";
+import { notifyChange } from "@/lib/notifications";
 import { buildInstallments } from "@/lib/schedule";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
@@ -56,11 +58,11 @@ function firstError(err: z.ZodError): string {
   return err.issues[0]?.message ?? "Dados inválidos";
 }
 
-async function checkPaymentMethod(householdId: string, id: string | null | undefined): Promise<string | null> {
+async function checkPaymentMethod(householdId: string, id: string | null | undefined) {
   if (!id) return null;
-  const pm = await db.paymentMethod.findFirst({ where: { id, householdId }, select: { id: true } });
+  const pm = await db.paymentMethod.findFirst({ where: { id, householdId }, select: { id: true, name: true } });
   if (!pm) throw new Error("Conta/cartão inválido");
-  return pm.id;
+  return pm;
 }
 
 function done(): ActionResult {
@@ -73,7 +75,11 @@ export async function createEntry(raw: unknown): Promise<ActionResult> {
   const parsed = CreateInput.safeParse(raw);
   if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
   const input = parsed.data;
-  const paymentMethodId = await checkPaymentMethod(user.householdId, input.paymentMethodId);
+  const paymentMethodId = (await checkPaymentMethod(user.householdId, input.paymentMethodId))?.id ?? null;
+  const created = (how: string) => ({
+    title: `${user.name} lançou ${input.description}`,
+    detail: `${input.type === "INCOME" ? "Receita" : "Despesa"} de ${formatBRL(input.amount)}, ${how}`,
+  });
   const common = {
     householdId: user.householdId,
     type: input.type,
@@ -86,14 +92,21 @@ export async function createEntry(raw: unknown): Promise<ActionResult> {
   const paidAt = input.status === "PAID" ? new Date() : null;
 
   if (input.mode === "single") {
-    await db.transaction.create({
-      data: {
-        ...common,
-        amount: centsToDecimalString(input.amount),
-        month: monthToDate(input.month),
-        status: input.status,
-        paidAt,
-      },
+    await db.$transaction(async (tx) => {
+      const t = await tx.transaction.create({
+        data: {
+          ...common,
+          amount: centsToDecimalString(input.amount),
+          month: monthToDate(input.month),
+          status: input.status,
+          paidAt,
+        },
+      });
+      await notifyChange(tx, user, {
+        text: created(`em ${monthLabel(input.month)}`),
+        month: input.month,
+        transactionId: t.id,
+      });
     });
     return done();
   }
@@ -127,6 +140,10 @@ export async function createEntry(raw: unknown): Promise<ActionResult> {
           installmentNumber: p.number,
         })),
       });
+      await notifyChange(tx, user, {
+        text: created(`em ${total} parcelas a partir de ${monthLabel(input.month)}`),
+        month: input.month,
+      });
     });
     return done();
   }
@@ -154,12 +171,21 @@ export async function createEntry(raw: unknown): Promise<ActionResult> {
       data: { status: input.status, paidAt },
     });
   }
-  await db.transaction.updateMany({ where: { recurrenceRuleId: rule.id }, data: { createdById: user.id } });
+  await db.$transaction(async (tx) => {
+    await tx.transaction.updateMany({ where: { recurrenceRuleId: rule.id }, data: { createdById: user.id } });
+    await notifyChange(tx, user, {
+      text: created(`todo mês a partir de ${monthLabel(input.month)}`),
+      month: input.month,
+    });
+  });
   return done();
 }
 
 async function ownedTransaction(householdId: string, id: string) {
-  const t = await db.transaction.findFirst({ where: { id, householdId } });
+  const t = await db.transaction.findFirst({
+    where: { id, householdId },
+    include: { paymentMethod: { select: { name: true } } },
+  });
   if (!t) throw new Error("Lançamento não encontrado");
   return t;
 }
@@ -170,7 +196,8 @@ export async function updateEntry(raw: unknown): Promise<ActionResult> {
   if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
   const input = parsed.data;
   const t = await ownedTransaction(user.householdId, input.id);
-  const paymentMethodId = await checkPaymentMethod(user.householdId, input.paymentMethodId);
+  const paymentMethod = await checkPaymentMethod(user.householdId, input.paymentMethodId);
+  const paymentMethodId = paymentMethod?.id ?? null;
   const fields = {
     description: input.description,
     dueDay: input.dueDay ?? null,
@@ -178,6 +205,20 @@ export async function updateEntry(raw: unknown): Promise<ActionResult> {
   };
   const amountStr = centsToDecimalString(input.amount);
   const statusChanged = input.status !== t.status;
+  const inSeries = t.recurrenceRuleId !== null || t.installmentPlanId !== null;
+  const text = entryUpdateText(
+    user.name,
+    { ...t, amountCents: toCents(t.amount), paymentMethodName: t.paymentMethod?.name ?? null },
+    {
+      ...fields,
+      type: input.type,
+      amountCents: input.amount,
+      status: input.status,
+      notes: input.notes || null,
+      paymentMethodName: paymentMethod?.name ?? null,
+    },
+    input.scope === "future" && inSeries ? "Vale também para os próximos meses" : null,
+  );
 
   await db.$transaction(async (tx) => {
     await tx.transaction.update({
@@ -191,6 +232,9 @@ export async function updateEntry(raw: unknown): Promise<ActionResult> {
         ...(statusChanged ? { paidAt: input.status === "PAID" ? new Date() : null } : {}),
       },
     });
+    if (text) {
+      await notifyChange(tx, user, { text, month: dateToMonthKey(t.month), transactionId: t.id });
+    }
     if (input.scope !== "future") return;
 
     if (t.recurrenceRuleId) {
@@ -228,7 +272,19 @@ export async function deleteEntry(raw: unknown): Promise<ActionResult> {
   if (!parsed.success) return { ok: false, error: "Dados inválidos" };
   const t = await ownedTransaction(user.householdId, parsed.data.id);
 
+  const month = dateToMonthKey(t.month);
+  const inSeries = t.recurrenceRuleId !== null || t.installmentPlanId !== null;
+  const andNext = parsed.data.scope === "future" && inSeries ? " e os próximos meses" : "";
+
   await db.$transaction(async (tx) => {
+    await notifyChange(tx, user, {
+      text: {
+        title: `${user.name} excluiu ${t.description}`,
+        detail: `${formatBRL(toCents(t.amount))}, ${monthLabel(month)}${andNext}`,
+      },
+      month,
+      transactionId: t.id,
+    });
     if (parsed.data.scope === "future" && t.recurrenceRuleId) {
       // encerra a recorrência no mês anterior a este
       const lastMonth = monthToDate(addMonths(dateToMonthKey(t.month), -1));
@@ -267,9 +323,19 @@ export async function setEntryStatus(raw: unknown): Promise<ActionResult> {
   const parsed = StatusInput.safeParse(raw);
   if (!parsed.success) return { ok: false, error: "Dados inválidos" };
   const t = await ownedTransaction(user.householdId, parsed.data.id);
-  await db.transaction.update({
-    where: { id: t.id },
-    data: { status: parsed.data.status, paidAt: parsed.data.status === "PAID" ? new Date() : null },
+  const { status } = parsed.data;
+  if (status === t.status) return done();
+  await db.$transaction(async (tx) => {
+    await tx.transaction.update({
+      where: { id: t.id },
+      data: { status, paidAt: status === "PAID" ? new Date() : null },
+    });
+    await notifyChange(tx, user, {
+      text: statusChangeText(user.name, { type: t.type, description: t.description, status }),
+      month: dateToMonthKey(t.month),
+      transactionId: t.id,
+      statusChange: { from: t.status, to: status },
+    });
   });
   return done();
 }

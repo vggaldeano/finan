@@ -6,6 +6,10 @@ import { changePassword } from "@/lib/auth/login";
 import { requireUser } from "@/lib/auth/require-user";
 import { destroyUserSessions } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { getOpeningBalance } from "@/lib/finance";
+import { centsToDecimalString, formatBRL, toCents } from "@/lib/money";
+import { isMonthKey, monthLabel, monthToDate } from "@/lib/month";
+import { notifyChange } from "@/lib/notifications";
 import type { ActionResult } from "../entry-actions";
 
 const MethodInput = z.object({
@@ -27,10 +31,75 @@ export async function savePaymentMethod(raw: unknown): Promise<ActionResult> {
   if (id) {
     const own = await db.paymentMethod.findFirst({ where: { id, householdId: user.householdId } });
     if (!own) return { ok: false, error: "Conta/cartão não encontrado" };
-    await db.paymentMethod.update({ where: { id }, data: { name, type, ...(active !== undefined ? { active } : {}) } });
+    const nextActive = active ?? own.active;
+    const changes = [
+      ...(own.name !== name ? [`Nome: de ${own.name} para ${name}`] : []),
+      ...(own.type !== type ? ["Tipo alterado"] : []),
+      ...(own.active !== nextActive ? [nextActive ? "Reativada" : "Desativada"] : []),
+    ];
+    await db.$transaction(async (tx) => {
+      await tx.paymentMethod.update({ where: { id }, data: { name, type, active: nextActive } });
+      if (changes.length > 0) {
+        await notifyChange(tx, user, {
+          text: { title: `${user.name} editou a conta/cartão ${own.name}`, detail: changes.join("\n") },
+        });
+      }
+    });
   } else {
-    await db.paymentMethod.create({ data: { householdId: user.householdId, name, type } });
+    await db.$transaction(async (tx) => {
+      await tx.paymentMethod.create({ data: { householdId: user.householdId, name, type } });
+      await notifyChange(tx, user, {
+        text: { title: `${user.name} adicionou a conta/cartão ${name}`, detail: null },
+      });
+    });
   }
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+const OpeningInput = z
+  .object({
+    month: z.string().refine(isMonthKey, "Escolha o mês"),
+    amount: z.string().trim().max(20),
+    negative: z.boolean(),
+  })
+  .nullable();
+
+/** Recomeça o saldo acumulado em um mês, com um saldo inicial. `null` volta a somar todo o histórico. */
+export async function saveOpeningBalance(raw: unknown): Promise<ActionResult> {
+  const user = await requireUser();
+  const parsed = OpeningInput.safeParse(raw);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Dados inválidos" };
+  const input = parsed.data;
+  let cents = 0;
+  if (input) {
+    try {
+      cents = toCents(input.amount);
+    } catch {
+      return { ok: false, error: "Valor inválido" };
+    }
+    if (cents < 0 || cents > 99_999_999_99) return { ok: false, error: "Valor inválido" };
+    if (input.negative && cents > 0) cents = -cents;
+  }
+  const before = await getOpeningBalance(user.householdId);
+  const same = input ? before?.startMonth === input.month && before.cents === cents : before === null;
+  if (same) return { ok: true };
+
+  await db.$transaction(async (tx) => {
+    await tx.household.update({
+      where: { id: user.householdId },
+      data: { balanceStartMonth: input ? monthToDate(input.month) : null, openingBalance: centsToDecimalString(cents) },
+    });
+    await notifyChange(tx, user, {
+      text: {
+        title: `${user.name} mudou o saldo acumulado`,
+        detail: input
+          ? `Recomeça em ${monthLabel(input.month)} com ${formatBRL(cents)}`
+          : "Voltou a somar todo o histórico",
+      },
+      month: input?.month ?? null,
+    });
+  });
   revalidatePath("/", "layout");
   return { ok: true };
 }

@@ -4,7 +4,7 @@ Referência: planilha "Orçamento Familiar v2" (um bloco por mês com receitas, 
 1. **Acesso** — cada pessoa da família tem usuário e senha; todos compartilham o mesmo orçamento.
    Não há cadastro pela tela. Troca de senha e "sair dos outros aparelhos" em Ajustes.
 2. **Mês** — navegação ◀ ▶; resumo com receitas, despesas, saldo do mês, pago × a pagar e saldo acumulado
-   (equivale ao "Saldo Anterior" da planilha); lista por dia de vencimento com destaque para vencidas e
+   (equivale ao "Saldo Anterior" da planilha; em Ajustes dá para recomeçá-lo em um mês, com saldo inicial); lista por dia de vencimento com destaque para vencidas e
    "vence hoje"; tocar no círculo marca como pago (com desfazer); tocar no item abre a edição.
 3. **Lançamentos** — receita ou despesa; status Pendente / Agendado / Pago (Recebido); conta/cartão;
    avulso, parcelado (gera N parcelas) ou todo mês (recorrente, com fim opcional). Editar/excluir
@@ -14,3 +14,5 @@ Referência: planilha "Orçamento Familiar v2" (um bloco por mês com receitas, 
 5. **Relatórios** — receitas × despesas e saldo por mês (6/12/24 meses) ou por ano; despesas por
    conta/cartão; tabela com os mesmos números.
 6. **Importação** — histórico da planilha (jan/2021–dez/2026) com conferência mês a mês.
+7. **Notificações** — sino com o número de não lidas; lista guardada por 90 dias com as contas que vencem hoje e
+   amanhã e as alterações feitas pela outra pessoa. Tocar marca como lida; cada pessoa tem as próprias marcas.

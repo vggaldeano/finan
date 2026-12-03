@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import { requireUser } from "@/lib/auth/require-user";
 import { db } from "@/lib/db";
-import { getPaymentMethods } from "@/lib/finance";
+import { getOpeningBalance, getPaymentMethods } from "@/lib/finance";
+import { currentMonthKey } from "@/lib/month";
 import { logoutAction } from "../../login/actions";
+import { OpeningBalanceForm } from "./opening-balance-form";
 import { PasswordForm, PaymentMethods, SessionsCard } from "./settings-forms";
 
 export const metadata: Metadata = { title: "Ajustes" };
@@ -16,7 +18,7 @@ function describeAgent(ua: string | null): string {
 
 export default async function SettingsPage() {
   const user = await requireUser();
-  const [methods, sessions, members] = await Promise.all([
+  const [methods, sessions, members, opening] = await Promise.all([
     getPaymentMethods(user.householdId, true),
     db.session.findMany({ where: { userId: user.id }, orderBy: { lastSeenAt: "desc" } }),
     db.householdMember.findMany({
@@ -24,6 +26,7 @@ export default async function SettingsPage() {
       include: { user: { select: { name: true, username: true } } },
       orderBy: { createdAt: "asc" },
     }),
+    getOpeningBalance(user.householdId),
   ]);
   const fmt = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" });
 
@@ -39,6 +42,11 @@ export default async function SettingsPage() {
       <section>
         <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-ink-3">Contas e cartões</h2>
         <PaymentMethods methods={methods} />
+      </section>
+
+      <section>
+        <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-ink-3">Saldo acumulado</h2>
+        <OpeningBalanceForm opening={opening} currentMonth={currentMonthKey()} />
       </section>
 
       <section>

@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useOptimistic, useState, useTransition } from "react";
-import { IconCheck, IconChevronLeft, IconChevronRight, IconClock, IconPlus } from "@/components/icons";
+import { IconCheck, IconChevronLeft, IconChevronRight, IconClock, IconPencil, IconPlus } from "@/components/icons";
 import type { EntryView, MonthView, TxStatus } from "@/lib/finance";
 import { formatBRL } from "@/lib/money";
-import { addMonths, compareMonths, monthLabel, type MonthKey } from "@/lib/month";
+import { addMonths, compareMonths, monthLabel, monthShortLabel, type MonthKey } from "@/lib/month";
 import { setEntryStatus } from "../../entry-actions";
 import { EntrySheet, type PaymentOption } from "./entry-sheet";
 
@@ -132,6 +132,11 @@ export function MonthScreen({ view, paymentMethods, currentMonth, today }: Props
             {formatBRL(view.previousBalanceCents + s.balance)}
           </span>
         </div>
+        {view.opening ? (
+          <p className="mt-1 text-xs text-ink-3">
+            desde {monthShortLabel(view.opening.startMonth)}, com saldo inicial de {formatBRL(view.opening.cents)}
+          </p>
+        ) : null}
       </section>
 
       <div className="mb-3 grid grid-cols-2 rounded-xl bg-surface-2 p-1" role="tablist">
@@ -197,6 +202,10 @@ export function MonthScreen({ view, paymentMethods, currentMonth, today }: Props
                   </div>
                   <span className={`tabular shrink-0 font-semibold ${done ? "text-ink-3" : ""}`}>
                     {formatBRL(e.amountCents)}
+                  </span>
+                  <span className="shrink-0 text-ink-3">
+                    <span className="sr-only">Editar</span>
+                    <IconPencil width={16} height={16} />
                   </span>
                 </button>
               </li>

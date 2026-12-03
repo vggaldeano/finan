@@ -41,6 +41,14 @@ export function summarize(items: Iterable<BalanceItem>): MonthSummary {
   return s;
 }
 
+/** Recomeço do saldo acumulado: `cents` é o saldo no começo de `startMonth`. */
+export type OpeningBalance = { startMonth: MonthKey; cents: number };
+
+/** O recomeço só vale do mês escolhido em diante; antes dele, o histórico soma como sempre. */
+export function openingFor(month: MonthKey, opening: OpeningBalance | null): OpeningBalance | null {
+  return opening && compareMonths(month, opening.startMonth) >= 0 ? opening : null;
+}
+
 /**
  * Saldo acumulado até `month` (inclusive) = soma dos saldos de todos os meses até ele.
  * Equivale ao "Saldo Anterior" da planilha somado ao saldo do mês.
@@ -48,8 +56,10 @@ export function summarize(items: Iterable<BalanceItem>): MonthSummary {
 export function accumulatedBalance(
   monthlyBalances: { month: MonthKey; balanceCents: number }[],
   month: MonthKey,
+  opening: OpeningBalance | null = null,
 ): number {
+  const base = openingFor(month, opening);
   return monthlyBalances
-    .filter((m) => compareMonths(m.month, month) <= 0)
-    .reduce((acc, m) => acc + m.balanceCents, 0);
+    .filter((m) => compareMonths(m.month, month) <= 0 && (!base || compareMonths(m.month, base.startMonth) >= 0))
+    .reduce((acc, m) => acc + m.balanceCents, base?.cents ?? 0);
 }

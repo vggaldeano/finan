@@ -4,7 +4,9 @@ Schema: `prisma/schema.prisma`. Valores em `Decimal(12,2)`; o mês de competênc
 - **User** — usuário, nome, hash da senha, contador de falhas e bloqueio
 - **Session** — id = SHA-256 do token do cookie, validade, último uso, navegador
 - **LoginAttempt** — histórico de tentativas (limite por usuário e por IP)
-- **Household / HouseholdMember** — o orçamento da família e quem participa dele
+- **Household / HouseholdMember** — o orçamento da família e quem participa dele; `balanceStartMonth` e
+  `openingBalance` recomeçam o saldo acumulado em um mês
+- **Notification** — sino: uma linha por destinatário, com texto pronto, `readAt` e `dedupeKey` (vencimentos)
 - **PaymentMethod** — contas e cartões (Nubank, Itaú, …)
 - **Category** — opcional, para relatórios futuros
 - **Transaction** — receitas e despesas (tipo, valor, mês, dia, status Pendente/Agendado/Pago,

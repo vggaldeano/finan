@@ -1,5 +1,5 @@
 import "server-only";
-import { summarize, type MonthSummary } from "./balance";
+import { openingFor, summarize, type MonthSummary, type OpeningBalance } from "./balance";
 import { db } from "./db";
 import { toCents } from "./money";
 import {
@@ -75,15 +75,28 @@ export type MonthView = {
   month: MonthKey;
   entries: EntryView[];
   summary: MonthSummary;
-  /** Saldo acumulado de todos os meses anteriores (o "Saldo Anterior"). */
+  /** Saldo no começo deste mês (o "Saldo Anterior"), já com o saldo inicial, se houver. */
   previousBalanceCents: number;
+  /** Recomeço do saldo que vale para este mês, ou null se soma todo o histórico. */
+  opening: OpeningBalance | null;
   /** Saldo acumulado até o fim deste mês. */
   accumulatedCents: number;
 };
 
+export async function getOpeningBalance(householdId: string): Promise<OpeningBalance | null> {
+  const h = await db.household.findUniqueOrThrow({
+    where: { id: householdId },
+    select: { balanceStartMonth: true, openingBalance: true },
+  });
+  return h.balanceStartMonth
+    ? { startMonth: dateToMonthKey(h.balanceStartMonth), cents: toCents(h.openingBalance) }
+    : null;
+}
+
 export async function getMonthView(householdId: string, month: MonthKey): Promise<MonthView> {
   await ensureRecurrences(householdId, recurrenceHorizon(month));
   const monthDate = monthToDate(month);
+  const opening = openingFor(month, await getOpeningBalance(householdId));
 
   const [rows, before] = await Promise.all([
     db.transaction.findMany({
@@ -96,7 +109,7 @@ export async function getMonthView(householdId: string, month: MonthKey): Promis
     }),
     db.transaction.groupBy({
       by: ["type"],
-      where: { householdId, month: { lt: monthDate } },
+      where: { householdId, month: { lt: monthDate, ...(opening ? { gte: monthToDate(opening.startMonth) } : {}) } },
       _sum: { amount: true },
     }),
   ]);
@@ -122,13 +135,14 @@ export async function getMonthView(householdId: string, month: MonthKey): Promis
   const summary = summarize(entries.map((e) => ({ month, type: e.type, status: e.status, amountCents: e.amountCents })));
   const previousBalanceCents = before.reduce(
     (acc, g) => acc + (g.type === "INCOME" ? 1 : -1) * toCents(g._sum.amount),
-    0,
+    opening?.cents ?? 0,
   );
   return {
     month,
     entries,
     summary,
     previousBalanceCents,
+    opening,
     accumulatedCents: previousBalanceCents + summary.balanceCents,
   };
 }
