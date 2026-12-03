@@ -5,6 +5,8 @@ export const dynamic = "force-dynamic";
 
 /** Só o tipo/código do erro: nunca a mensagem, que pode conter host ou usuário do banco. */
 function errorCode(err: unknown): string {
+  const text = err instanceof Error ? err.message + JSON.stringify(err) : "";
+  if (text.includes("max_connections_per_hour")) return "limite de conexões por hora da Hostinger";
   const e = err as { name?: string; code?: string; cause?: { kind?: string; code?: string; originalCode?: string } };
   return [e?.name, e?.code, e?.cause?.kind, e?.cause?.code ?? e?.cause?.originalCode].filter(Boolean).join(" / ") || "desconhecido";
 }

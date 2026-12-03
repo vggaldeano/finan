@@ -13,7 +13,9 @@
 ## Publicação na Hostinger (Node.js Web App)
 - hPanel → Websites → Node.js → criar app a partir do repositório GitHub
 - Versão do Node: 22 ou mais nova
-- Variável de ambiente: `DATABASE_URL` com host `localhost` (o host remoto `srv461.hstgr.io` só aceita os IPs liberados em "MySQL remoto")
+- Variável de ambiente: `DATABASE_URL` (no servidor, prefira o host `localhost`)
+- Limite da Hostinger: 500 conexões por hora por usuário do banco. `src/lib/db.ts` limita o pool por isso;
+  se estourar, o `/saude` avisa e o acesso volta quando a hora do limite vira
 - Diagnóstico: `/saude` mostra se o banco e o módulo de senha funcionam no servidor
 - Comando de build: `npm ci && npm run db:deploy && npm run build`
 - Comando de início: `npm start`
