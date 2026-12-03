@@ -16,3 +16,5 @@ Referência: planilha "Orçamento Familiar v2" (um bloco por mês com receitas, 
 6. **Importação** — histórico da planilha (jan/2021–dez/2026) com conferência mês a mês.
 7. **Notificações** — sino com o número de não lidas; lista guardada por 90 dias com as contas que vencem hoje e
    amanhã e as alterações feitas pela outra pessoa. Tocar marca como lida; cada pessoa tem as próprias marcas.
+8. **Avisos no celular** — cada pessoa ativa no próprio aparelho, em Ajustes: contas de hoje e amanhã, às 8h, e
+   alterações da outra pessoa, na hora. Sem valores em R$. No iPhone, exige o app na tela inicial (iOS 16.4+).

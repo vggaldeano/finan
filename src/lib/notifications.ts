@@ -1,9 +1,12 @@
 import "server-only";
+import { randomUUID } from "node:crypto";
+import { after } from "next/server";
 import type { Prisma } from "../generated/prisma/client";
 import type { ChangeText } from "./change-text";
 import { db } from "./db";
 import { formatBRL, toCents } from "./money";
 import { dateToMonthKey, monthToDate, type MonthKey } from "./month";
+import { pushChanges } from "./push";
 import { billDates, dateFromDueKey, dueDate, dueKey, dueTitle, dueWhen } from "./reminders";
 
 export const NOTIFICATION_DAYS = 90;
@@ -48,8 +51,10 @@ export async function notifyChange(tx: Prisma.TransactionClient, actor: Actor, i
   }
   if (recipients.length === 0) return;
 
+  const ids = recipients.map(() => randomUUID());
   await tx.notification.createMany({
-    data: recipients.map((userId) => ({
+    data: recipients.map((userId, i) => ({
+      id: ids[i],
       householdId: actor.householdId,
       userId,
       actorId: actor.id,
@@ -61,6 +66,8 @@ export async function notifyChange(tx: Prisma.TransactionClient, actor: Actor, i
       action: statusChange ? `${statusChange.from}>${statusChange.to}` : null,
     })),
   });
+  // roda depois da resposta; se a transação for desfeita, as notificações não existem e nada é enviado
+  after(() => pushChanges(ids));
 }
 
 /** Cria os avisos de contas que vencem hoje e amanhã e dá como lidos os que perderam o sentido. */

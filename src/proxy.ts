@@ -7,7 +7,7 @@ import { SESSION_COOKIE } from "./lib/auth/cookie";
  */
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
-  if (pathname === "/login" || pathname === "/saude") return NextResponse.next();
+  if (pathname === "/login" || pathname === "/saude" || pathname === "/api/avisos") return NextResponse.next();
   if (!request.cookies.has(SESSION_COOKIE)) {
     const url = new URL("/login", request.url);
     if (pathname !== "/") url.searchParams.set("next", pathname + search);

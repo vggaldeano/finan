@@ -12,6 +12,7 @@
     "db:deploy": "prisma migrate deploy",
     "db:status": "prisma migrate status",
     "import:planilha": "tsx scripts/import-planilha.ts",
+    "push:keys": "tsx scripts/push-keys.ts",
     "user:create": "tsx scripts/users.ts create",
     "user:password": "tsx scripts/users.ts password",
     "user:list": "tsx scripts/users.ts list",
@@ -28,6 +29,7 @@
     "@types/node": "^24.19.4",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/web-push": "^3.6.4",
     "dotenv": "^18.0.10",
     "exceljs": "^4.4.0",
     "next": "16.4.6",
@@ -38,6 +40,7 @@
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",
     "typescript": "^5",
+    "web-push": "^4.0.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {

@@ -6,6 +6,7 @@ Schema: `prisma/schema.prisma`. Valores em `Decimal(12,2)`; o mês de competênc
 - **LoginAttempt** — histórico de tentativas (limite por usuário e por IP)
 - **Household / HouseholdMember** — o orçamento da família e quem participa dele; `balanceStartMonth` e
   `openingBalance` recomeçam o saldo acumulado em um mês
+- **PushSubscription** — aparelho que recebe avisos; ligado à Session, então sair da conta encerra os avisos
 - **Notification** — sino: uma linha por destinatário, com texto pronto, `readAt` e `dedupeKey` (vencimentos)
 - **PaymentMethod** — contas e cartões (Nubank, Itaú, …)
 - **Category** — opcional, para relatórios futuros

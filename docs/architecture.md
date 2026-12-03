@@ -11,6 +11,8 @@
   - contas criadas no terminal: `npm run user:create -- <usuario> "<Nome>"`
 - **Estilização**: Tailwind CSS 4 com componentes próprios (`src/app/globals.css`), mobile-first, tema claro/escuro
 - **PWA**: `src/app/manifest.ts` + `public/sw.js` (cache só de arquivos estáticos; dados nunca ficam no aparelho)
+- **Notificações**: `src/lib/notifications.ts` grava o sino na mesma transação da alteração; `src/lib/push.ts` envia
+  ao celular (Web Push, `web-push`) depois da resposta; `POST /api/avisos` é a rotina diária, protegida por `CRON_SECRET`
 
 ## Pastas
 - `src/app/(app)/` — telas privadas: `mes/[mes]`, `fixos`, `relatorios`, `ajustes`

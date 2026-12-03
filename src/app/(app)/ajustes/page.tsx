@@ -4,7 +4,9 @@ import { db } from "@/lib/db";
 import { getOpeningBalance, getPaymentMethods } from "@/lib/finance";
 import { currentMonthKey } from "@/lib/month";
 import { logoutAction } from "../../login/actions";
+import { pushConfig } from "@/lib/push";
 import { OpeningBalanceForm } from "./opening-balance-form";
+import { PushCard } from "./push-card";
 import { PasswordForm, PaymentMethods, SessionsCard } from "./settings-forms";
 
 export const metadata: Metadata = { title: "Ajustes" };
@@ -18,7 +20,7 @@ function describeAgent(ua: string | null): string {
 
 export default async function SettingsPage() {
   const user = await requireUser();
-  const [methods, sessions, members, opening] = await Promise.all([
+  const [methods, sessions, members, opening, push] = await Promise.all([
     getPaymentMethods(user.householdId, true),
     db.session.findMany({ where: { userId: user.id }, orderBy: { lastSeenAt: "desc" } }),
     db.householdMember.findMany({
@@ -27,6 +29,11 @@ export default async function SettingsPage() {
       orderBy: { createdAt: "asc" },
     }),
     getOpeningBalance(user.householdId),
+    db.pushSubscription.findFirst({
+      where: { sessionId: user.sessionId },
+      orderBy: { createdAt: "desc" },
+      select: { notifyDue: true, notifyChanges: true },
+    }),
   ]);
   const fmt = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" });
 
@@ -42,6 +49,11 @@ export default async function SettingsPage() {
       <section>
         <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-ink-3">Contas e cartões</h2>
         <PaymentMethods methods={methods} />
+      </section>
+
+      <section>
+        <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-ink-3">Avisos neste aparelho</h2>
+        <PushCard publicKey={pushConfig()?.publicKey ?? null} current={push} />
       </section>
 
       <section>

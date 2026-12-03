@@ -42,7 +42,8 @@ model Session {
   lastSeenAt DateTime @default(now())
   userAgent  String?  @db.VarChar(255)
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pushSubscriptions PushSubscription[]
 
   @@index([userId])
 }
@@ -276,4 +277,24 @@ model Notification {
   @@index([userId, readAt])
   @@index([userId, createdAt])
   @@index([householdId, transactionId])
+}
+
+/// Aparelho que recebe avisos. Ligado à sessão: sair da conta encerra os avisos nele.
+model PushSubscription {
+  id             String    @id @default(cuid())
+  /// SHA-256 (hex) do endereço, que é longo demais para um índice único.
+  endpointHash   String    @unique @db.Char(64)
+  endpoint       String    @db.Text
+  p256dh         String    @db.VarChar(255)
+  auth           String    @db.VarChar(255)
+  sessionId      String    @db.Char(64)
+  notifyDue      Boolean   @default(true)
+  notifyChanges  Boolean   @default(true)
+  /// Último dia (São Paulo) em que o aviso das contas a vencer foi enviado.
+  lastNotifiedOn DateTime? @db.Date
+  createdAt      DateTime  @default(now())
+
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
 }

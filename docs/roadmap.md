@@ -9,6 +9,7 @@
 8. ✅ Importador da planilha (72 meses conferidos)
 9. ✅ Usuários criados e histórico importado (1.540 lançamentos, 63 parcelamentos)
 10. ✅ Publicado na Hostinger (https://finan.facilo.com.br)
+11. ⏳ Edição visível, saldo inicial, sino de notificações e avisos no celular
 
 ## Publicação na Hostinger (Node.js Web App)
 - hPanel → Websites → Node.js → criar app a partir do repositório GitHub
@@ -20,3 +21,11 @@
 - Comando de build: `npm ci && npm run db:deploy && npm run build`
 - Comando de início: `npm start`
 - Depois de publicar: criar os usuários (`npm run user:create`) apontando para o banco de produção
+
+## Avisos no celular
+1. `npm run push:keys` gera `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` e `CRON_SECRET`. Cadastre as três no hPanel, mais
+   `VAPID_SUBJECT` com o endereço do site, e faça um novo deploy. Trocar as chaves depois obriga a reativar cada aparelho.
+2. Cron diário às 11:00 UTC (8h de Brasília; confira o fuso no hPanel):
+   `curl -fsS -X POST -H "Authorization: Bearer <CRON_SECRET>" https://finan.facilo.com.br/api/avisos`
+
+A build da Hostinger não aplica migrações: rode `npm run db:deploy` antes de publicar código que muda o banco.

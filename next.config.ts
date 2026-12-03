@@ -30,7 +30,7 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   // @node-rs/argon2 é um módulo nativo: carregar do node_modules, sem empacotar
-  serverExternalPackages: ["@node-rs/argon2"],
+  serverExternalPackages: ["@node-rs/argon2", "web-push"],
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
