@@ -10,8 +10,8 @@ export default function manifest(): MetadataRoute.Manifest {
     scope: "/",
     display: "standalone",
     orientation: "portrait",
-    background_color: "#f4f0f4",
-    theme_color: "#43203f",
+    background_color: "#eef1f8",
+    theme_color: "#1c2b5e",
     // atalhos ao segurar o ícone do app
     shortcuts: [
       { name: "Novo lançamento", url: "/mes?novo=1", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },

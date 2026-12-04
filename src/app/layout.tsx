@@ -21,8 +21,8 @@ export const viewport: Viewport = {
   // com o teclado aberto, a tela encolhe e o botão Salvar continua visível
   interactiveWidget: "resizes-content",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f4f0f4" },
-    { media: "(prefers-color-scheme: dark)", color: "#130c13" },
+    { media: "(prefers-color-scheme: light)", color: "#eef1f8" },
+    { media: "(prefers-color-scheme: dark)", color: "#0c0f1a" },
   ],
 };
 

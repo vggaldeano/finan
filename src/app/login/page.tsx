@@ -8,8 +8,8 @@ export const metadata: Metadata = { title: "Entrar" };
 // a barra do celular acompanha o fundo escuro desta tela
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#43203f" },
-    { media: "(prefers-color-scheme: dark)", color: "#50284c" },
+    { media: "(prefers-color-scheme: light)", color: "#1c2b5e" },
+    { media: "(prefers-color-scheme: dark)", color: "#22336b" },
   ],
 };
 

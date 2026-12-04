@@ -5,7 +5,7 @@
  * - Sem conexão, a navegação mostra /offline.html.
  * - Avisos (push): mostra o texto recebido, que nunca traz valores em R$, e abre /avisos ao tocar.
  */
-const VERSION = "finan-v3";
+const VERSION = "finan-v4";
 const STATIC_CACHE = `${VERSION}-static`;
 const OFFLINE_URL = "/offline.html";
 
