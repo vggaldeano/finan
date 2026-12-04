@@ -1,30 +1,30 @@
 @import "tailwindcss";
 
 /*
- * Linguagem visual: fundo névoa, blocos sem borda, um único bloco escuro por tela (hero) para o
+ * Linguagem visual: fundo lilás-acinzentado, blocos sem borda, um único bloco escuro por tela (hero) para o
  * número que importa. Cor forte só em ação e em alerta. Texto sobre cor usa os tokens on-*.
  */
 :root {
   color-scheme: light;
-  --bg: #edf2f1;
+  --bg: #f4f0f4;
   --surface: #ffffff;
-  --surface-2: #f0f4f3;
-  --border: #dbe3e1;
-  --ink-1: #10211f;
-  --ink-2: #394947;
-  --ink-3: #5b6a68;
-  --brand: #0b6f66;
-  --brand-strong: #07564f;
-  --brand-soft: #d9efeb;
+  --surface-2: #f6f2f6;
+  --border: #e6dce5;
+  --ink-1: #26152a;
+  --ink-2: #4d3b50;
+  --ink-3: #6f5d72;
+  --brand: #80317f;
+  --brand-strong: #632363;
+  --brand-soft: #f3e1f2;
   --on-brand: #ffffff;
-  --hero: #0b3b38;
-  --hero-2: #17504c;
-  --hero-ink: #f2fbf9;
-  --hero-ink-2: #a9cdc8;
-  --hero-accent: #6fe3c4;
-  --hero-negative: #ffb3a6;
-  /* colunas negativas: mais escura que a do texto, para não se confundir com o verde no daltonismo */
-  --hero-negative-mark: #f2705f;
+  --hero: #43203f;
+  --hero-2: #5e355a;
+  --hero-ink: #fdf6fb;
+  --hero-ink-2: #d6b8d1;
+  --hero-accent: #f3cd6d;
+  --hero-negative: #ffb0c4;
+  /* colunas negativas: mais escura que a do texto, para não se confundir com o dourado no daltonismo */
+  --hero-negative-mark: #ee5f86;
   --positive: #0c7443;
   --positive-soft: #dff3e7;
   --negative: #bd3327;
@@ -34,10 +34,9 @@
   --warning-soft: #fdf0d3;
   --info: #2a59ab;
   --info-soft: #e4edfb;
-  /* gráficos (paleta validada: azul/laranja categórico, azul/vermelho divergente) */
-  --chart-1: #257de0;
-  --chart-2: #f47230;
-  --chart-neg: #ec4647;
+  /* gráficos (par validado para daltonismo: ameixa = receitas, âmbar = despesas) */
+  --chart-1: #8e3f94;
+  --chart-2: #d0801a;
   --chart-grid: #e7e7e7;
   --chart-axis: #c2c2c2;
 }
@@ -45,19 +44,19 @@
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --bg: #0a1110;
-    --surface: #141d1c;
-    --surface-2: #1e2928;
-    --border: #2c3937;
-    --ink-1: #ecf3f2;
-    --ink-2: #c0cdcb;
-    --ink-3: #8fa09d;
-    --brand: #43c9b5;
-    --brand-strong: #6bdac9;
-    --brand-soft: #123833;
-    --on-brand: #04211d;
-    --hero: #0f3f3b;
-    --hero-2: #1c5752;
+    --bg: #130c13;
+    --surface: #201620;
+    --surface-2: #2d202d;
+    --border: #423142;
+    --ink-1: #f8eff7;
+    --ink-2: #d6c5d4;
+    --ink-3: #a893a6;
+    --brand: #dd94dc;
+    --brand-strong: #ebb5ea;
+    --brand-soft: #472347;
+    --on-brand: #2b0b2b;
+    --hero: #50284c;
+    --hero-2: #6d3f68;
     --positive: #4fca8a;
     --positive-soft: #123524;
     --negative: #f58378;
@@ -67,9 +66,8 @@
     --warning-soft: #382a10;
     --info: #86acf2;
     --info-soft: #18263f;
-    --chart-1: #338ced;
-    --chart-2: #e76624;
-    --chart-neg: #eb6263;
+    --chart-1: #b565bb;
+    --chart-2: #d0801a;
     --chart-grid: #303030;
     --chart-axis: #474747;
   }
@@ -154,7 +152,7 @@ summary {
   }
   select.field {
     @apply appearance-none bg-no-repeat pr-10;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237b8a88' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a7488' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
     background-position: right 0.875rem center;
     background-size: 1.25rem;
   }
@@ -193,7 +191,7 @@ summary {
       opacity 0.2s;
   }
   .sheet::backdrop {
-    background: rgb(4 20 18 / 0.55);
+    background: rgb(24 8 22 / 0.55);
   }
 }
 
