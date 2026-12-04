@@ -9,8 +9,10 @@
 8. ✅ Importador da planilha (72 meses conferidos)
 9. ✅ Usuários criados e histórico importado (1.540 lançamentos, 63 parcelamentos)
 10. ✅ Publicado na Hostinger (https://finan.facilo.com.br)
-11. ⏳ Edição visível, saldo inicial, sino de notificações e avisos no celular
-12. ⏳ Novo visual: navegação com botão +, folhas de edição, tela do mês por situação, layout para desktop
+11. ✅ Edição visível, saldo inicial, sino de notificações e avisos no celular
+    (no ar falta: chaves VAPID e `CRON_SECRET` no hPanel e o cron diário; veja "Avisos no celular")
+12. ✅ Novo visual: navegação com botão +, folhas de edição, tela do mês por situação, layout para desktop,
+    linha do mês, paleta azul-noite e exclusão de contas e cartões em Ajustes
 
 ## Publicação na Hostinger (Node.js Web App)
 - hPanel → Websites → Node.js → criar app a partir do repositório GitHub
