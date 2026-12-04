@@ -3,7 +3,7 @@ Referência: planilha "Orçamento Familiar v2" (um bloco por mês com receitas, 
 
 1. **Acesso** — cada pessoa da família tem usuário e senha; todos compartilham o mesmo orçamento.
    Não há cadastro pela tela. Troca de senha e "sair dos outros aparelhos" em Ajustes.
-2. **Mês** — navegação ◀ ▶ ou toque no nome do mês para ir direto a qualquer um; resumo com receitas, despesas, saldo do mês, pago × a pagar e saldo acumulado
+2. **Mês** — navegação ◀ ▶ ou toque no nome do mês para ir direto a qualquer um; resumo com receitas, despesas, saldo do mês, pago × a pagar, linha do mês (uma coluna por dia: vazada = em aberto, cheia = paga; acompanha despesas ou receitas) e saldo acumulado
    (equivale ao "Saldo Anterior" da planilha; em Ajustes dá para recomeçá-lo em um mês, com saldo inicial); lista separada em vencidas, a pagar e
    pagas, com o total de cada grupo e destaque para "vence hoje"; tocar no círculo marca como pago (com desfazer); tocar no item abre a edição.
 3. **Lançamentos** — botão + em todas as telas (e atalho ao segurar o ícone do app); receita ou despesa; status Pendente / Agendado / Pago (Recebido); conta/cartão;
@@ -11,7 +11,8 @@ Referência: planilha "Orçamento Familiar v2" (um bloco por mês com receitas, 
    "só este" ou "este e os próximos" em parcelas e fixos.
 4. **Fixos** — lista de recorrências (editar valor a partir do mês atual, encerrar) e parcelamentos em
    andamento (n/N pagas, quanto falta).
-5. **Relatórios** — receitas × despesas e saldo por mês (6/12/24 meses) ou por ano; despesas por
+5. **Relatórios** — receitas × despesas e saldo por mês (6/12/24 meses) ou por ano; tocar ou arrastar no gráfico de saldo
+   escolhe um mês, com atalho para abri-lo; despesas por
    conta/cartão; tabela com os mesmos números.
 6. **Importação** — histórico da planilha (jan/2021–dez/2026) com conferência mês a mês.
 7. **Notificações** — sino com o número de não lidas; lista guardada por 90 dias com as contas que vencem hoje e

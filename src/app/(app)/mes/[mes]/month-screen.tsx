@@ -12,6 +12,7 @@ import { formatBRL } from "@/lib/money";
 import { addMonths, compareMonths, MONTH_NAMES, monthShortLabel, parseMonthKey, type MonthKey } from "@/lib/month";
 import { setEntryStatus } from "../../entry-actions";
 import { EntrySheet, type PaymentOption } from "./entry-sheet";
+import { MonthLine } from "./month-line";
 import { MonthPicker } from "./month-picker";
 
 type Props = {
@@ -62,7 +63,13 @@ export function MonthScreen({ view, paymentMethods, currentMonth, today, openNew
 
   const s = useMemo(() => summarize(entries), [entries]);
   const accumulated = view.previousBalanceCents + s.balanceCents;
-  const paidPercent = s.expenseCents > 0 ? Math.min(100, Math.floor((s.paidCents / s.expenseCents) * 100)) : 0;
+  // o bloco escuro acompanha a lista: despesas ou receitas
+  const progress =
+    tab === "EXPENSE"
+      ? { total: s.expenseCents, done: s.paidCents, doneLabel: "pago", lineLabel: "Despesas por dia de vencimento" }
+      : { total: s.incomeCents, done: s.receivedCents, doneLabel: "recebido", lineLabel: "Receitas por dia de entrada" };
+  const donePercent = progress.total > 0 ? Math.min(100, Math.floor((progress.done / progress.total) * 100)) : 0;
+  const missingCents = progress.total - progress.done;
 
   const isPastMonth = compareMonths(view.month, currentMonth) < 0;
   const isCurrentMonth = view.month === currentMonth;
@@ -137,13 +144,33 @@ export function MonthScreen({ view, paymentMethods, currentMonth, today, openNew
               {formatBRL(s.balanceCents)}
             </p>
 
-            <div className="mt-5 h-2 overflow-hidden rounded-full bg-hero-2" aria-hidden>
-              <div className="h-full rounded-full bg-hero-accent transition-[width] duration-500" style={{ width: `${paidPercent}%` }} />
-            </div>
-            <div className="mt-2 flex justify-between gap-3 text-sm">
-              <span className="text-hero-ink-2">{paidPercent}% das despesas pagas</span>
-              {s.toPayCents > 0 ? <span className="tabular text-right font-medium">falta {formatBRL(s.toPayCents)}</span> : null}
-            </div>
+            {list.length > 0 ? (
+              <div className="mt-4">
+                <MonthLine
+                  month={view.month}
+                  today={isCurrentMonth ? today : null}
+                  label={progress.lineLabel}
+                  items={list.map((e) => ({
+                    dueDay: e.dueDay,
+                    amountCents: e.amountCents,
+                    done: e.status === "PAID",
+                    overdue: isOverdue(e),
+                  }))}
+                />
+                <div className="mt-3 flex flex-wrap justify-between gap-x-3 gap-y-1 text-sm">
+                  <span className="flex items-center gap-1.5 text-hero-ink-2">
+                    <span className="h-3 w-2 rounded-[3px] bg-hero-accent" aria-hidden />
+                    {donePercent}% {progress.doneLabel}
+                  </span>
+                  {missingCents > 0 ? (
+                    <span className="tabular flex items-center gap-1.5 font-medium">
+                      <span className="h-3 w-2 rounded-[3px] border-[1.5px] border-hero-ink-2" aria-hidden />
+                      falta {formatBRL(missingCents)}
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
 
             <div className="mt-4 border-t border-hero-2 pt-3.5 text-sm">
               <div className="flex justify-between gap-3">
@@ -269,7 +296,7 @@ function EntryRow({
         : day
           ? { text: day, color: "" }
           : null;
-  const details = [e.installment ? `${e.installment.number}/${e.installment.total}` : null, e.paymentMethodName].filter(Boolean);
+  const installment = e.installment ? `${e.installment.number}/${e.installment.total}` : null;
 
   return (
     <li className="flex items-center">
@@ -304,13 +331,16 @@ function EntryRow({
             ) : null}
             <span className="truncate">
               {when ? <span className={when.color ? `font-medium ${when.color}` : ""}>{when.text}</span> : null}
-              {when && details.length > 0 ? " · " : ""}
-              {details.join(" · ")}
+              {when && installment ? ", " : ""}
+              {installment ? `parcela ${installment}` : null}
             </span>
           </span>
         </span>
-        <span className={`tabular shrink-0 font-semibold tracking-tight ${done ? "text-ink-3" : e.type === "INCOME" ? "text-positive" : ""}`}>
-          {formatBRL(e.amountCents)}
+        <span className="max-w-[45%] shrink-0 text-right">
+          <span className={`tabular block font-semibold tracking-tight whitespace-nowrap ${done ? "text-ink-3" : e.type === "INCOME" ? "text-positive" : ""}`}>
+            {formatBRL(e.amountCents)}
+          </span>
+          {e.paymentMethodName ? <span className="block truncate text-sm text-ink-3">{e.paymentMethodName}</span> : null}
         </span>
         <span className="shrink-0 text-ink-3">
           <span className="sr-only">Editar</span>

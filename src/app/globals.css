@@ -23,6 +23,8 @@
   --hero-ink-2: #a9cdc8;
   --hero-accent: #6fe3c4;
   --hero-negative: #ffb3a6;
+  /* colunas negativas: mais escura que a do texto, para não se confundir com o verde no daltonismo */
+  --hero-negative-mark: #f2705f;
   --positive: #0c7443;
   --positive-soft: #dff3e7;
   --negative: #bd3327;
@@ -91,6 +93,7 @@
   --color-hero-ink-2: var(--hero-ink-2);
   --color-hero-accent: var(--hero-accent);
   --color-hero-negative: var(--hero-negative);
+  --color-hero-negative-mark: var(--hero-negative-mark);
   --color-positive: var(--positive);
   --color-positive-soft: var(--positive-soft);
   --color-negative: var(--negative);

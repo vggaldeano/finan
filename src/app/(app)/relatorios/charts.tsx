@@ -23,12 +23,12 @@ function useWidth() {
 }
 
 /** Rótulo curto do ponto: "dez" / "jan 26" para meses, "2025" para anos. */
-function shortLabel(key: string, withYear: boolean): string {
+export function shortLabel(key: string, withYear: boolean): string {
   if (key.length === 4) return key;
   const m = MONTH_NAMES[Number(key.slice(5)) - 1].slice(0, 3).toLowerCase();
   return withYear ? `${m} ${key.slice(2, 4)}` : m;
 }
-function longLabel(key: string): string {
+export function longLabel(key: string): string {
   if (key.length === 4) return key;
   return `${MONTH_NAMES[Number(key.slice(5)) - 1]} de ${key.slice(0, 4)}`;
 }
@@ -154,82 +154,6 @@ export function IncomeExpenseChart({ points, unit }: { points: SeriesPoint[]; un
           </Tooltip>
         ) : null}
       </div>
-    </div>
-  );
-}
-
-export function BalanceChart({ points, unit }: { points: SeriesPoint[]; unit: string }) {
-  const { ref, width } = useWidth();
-  const [active, setActive] = useState<number | null>(null);
-  const n = points.length;
-  const values = points.map((p) => (p.incomeCents - p.expenseCents) / 100);
-  const ticks = niceTicks(Math.min(0, ...values), Math.max(0, ...values));
-  const lo = ticks[0];
-  const hi = ticks[ticks.length - 1];
-  const plotW = width - PAD.left - PAD.right;
-  const plotH = HEIGHT - PAD.top - PAD.bottom;
-  const band = plotW / Math.max(1, n);
-  const barW = Math.max(2, Math.min(24, band - 4));
-  const y = (reais: number) => PAD.top + ((hi - reais) / (hi - lo || 1)) * plotH;
-  const every = labelEvery(n, width);
-  const multiYear = n > 0 && points[0].key.slice(0, 4) !== points[n - 1].key.slice(0, 4);
-  const zero = y(0);
-
-  return (
-    <div ref={ref} className="relative" onMouseLeave={() => setActive(null)}>
-      <svg width={width} height={HEIGHT} role="img" aria-label={`Saldo de cada ${unit}`}>
-        {ticks.map((t) => (
-          <g key={t}>
-            <line x1={PAD.left} x2={width - PAD.right} y1={y(t)} y2={y(t)} stroke={t === 0 ? "var(--chart-axis)" : "var(--chart-grid)"} strokeWidth={1} />
-            <text x={PAD.left - 6} y={y(t)} dy="0.32em" textAnchor="end" className="tabular fill-ink-3 text-[10px]">
-              {compact(t)}
-            </text>
-          </g>
-        ))}
-        {points.map((p, i) => {
-          const v = values[i];
-          const cx = PAD.left + i * band + band / 2;
-          const x0 = cx - barW / 2;
-          const h = Math.abs(y(v) - zero);
-          const r = Math.min(4, barW / 2, h);
-          let d = "";
-          if (h > 0) {
-            d =
-              v >= 0
-                ? `M${x0},${zero} V${zero - h + r} Q${x0},${zero - h} ${x0 + r},${zero - h} H${x0 + barW - r} Q${x0 + barW},${zero - h} ${x0 + barW},${zero - h + r} V${zero} Z`
-                : `M${x0},${zero} V${zero + h - r} Q${x0},${zero + h} ${x0 + r},${zero + h} H${x0 + barW - r} Q${x0 + barW},${zero + h} ${x0 + barW},${zero + h - r} V${zero} Z`;
-          }
-          return (
-            <g key={p.key}>
-              {active === i ? <rect x={cx - band / 2} y={PAD.top} width={band} height={plotH} fill="var(--surface-2)" /> : null}
-              {d ? <path d={d} fill={v >= 0 ? "var(--chart-1)" : "var(--chart-neg)"} /> : null}
-              {i % every === 0 ? (
-                <text x={cx} y={HEIGHT - 6} textAnchor="middle" className="fill-ink-3 text-[10px]">
-                  {shortLabel(p.key, multiYear && (i === 0 || p.key.endsWith("-01")))}
-                </text>
-              ) : null}
-              <rect
-                x={cx - band / 2}
-                y={PAD.top}
-                width={band}
-                height={plotH}
-                fill="transparent"
-                onMouseEnter={() => setActive(i)}
-                onClick={() => setActive(active === i ? null : i)}
-              />
-            </g>
-          );
-        })}
-      </svg>
-      {active !== null ? (
-        <Tooltip x={PAD.left + active * band + band / 2} width={width}>
-          <p className="font-semibold text-ink-1">{longLabel(points[active].key)}</p>
-          <p className="tabular mt-0.5">
-            {values[active] >= 0 ? "Sobrou " : "Faltou "}
-            {formatBRL(Math.abs(points[active].incomeCents - points[active].expenseCents))}
-          </p>
-        </Tooltip>
-      ) : null}
     </div>
   );
 }

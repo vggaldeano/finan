@@ -6,7 +6,8 @@ import { requireUser } from "@/lib/auth/require-user";
 import { db } from "@/lib/db";
 import { formatBRL, toCents } from "@/lib/money";
 import { addMonths, currentMonthKey, dateToMonthKey, monthRange, monthToDate } from "@/lib/month";
-import { BalanceChart, IncomeExpenseChart, type SeriesPoint } from "./charts";
+import { BalanceLine } from "./balance-line";
+import { IncomeExpenseChart, type SeriesPoint } from "./charts";
 
 export const metadata: Metadata = { title: "Relatórios" };
 
@@ -105,13 +106,18 @@ export default async function ReportsPage({ searchParams }: PageProps<"/relatori
         ))}
       </nav>
 
-      <section className="mb-3 rounded-3xl bg-hero p-5 text-hero-ink">
-        <h2 className="text-sm text-hero-ink-2">{balance < 0 ? "Faltou no período" : "Sobrou no período"}</h2>
-        <p className={`mt-0.5 text-4xl font-semibold tracking-tight ${balance < 0 ? "text-hero-negative" : ""}`}>
-          {formatBRL(Math.abs(balance))}
-        </p>
-        <p className="tabular mt-1 text-sm text-hero-ink-2">em média, {formatBRL(Math.abs(average))} por mês</p>
-        <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-hero-2 pt-3.5 text-sm">
+      <section className="mb-3 rounded-3xl bg-hero p-5 text-hero-ink lg:grid lg:grid-cols-[17rem_minmax(0,1fr)] lg:items-center lg:gap-x-10 lg:p-6">
+        <div>
+          <h2 className="text-sm text-hero-ink-2">{balance < 0 ? "Faltou no período" : "Sobrou no período"}</h2>
+          <p className={`mt-0.5 text-4xl font-semibold tracking-tight ${balance < 0 ? "text-hero-negative" : ""}`}>
+            {formatBRL(Math.abs(balance))}
+          </p>
+          <p className="tabular mt-1 text-sm text-hero-ink-2">em média, {formatBRL(Math.abs(average))} por mês</p>
+        </div>
+        <div className="mt-5 lg:row-span-2 lg:mt-0">
+          <BalanceLine key={period.key} points={points} unit={unit} />
+        </div>
+        <dl className="mt-2 grid grid-cols-2 gap-3 border-t border-hero-2 pt-3.5 text-sm lg:mt-4">
           <div>
             <dt className="text-hero-ink-2">Receitas</dt>
             <dd className="tabular font-semibold">{formatBRL(totals.income)}</dd>
@@ -128,12 +134,6 @@ export default async function ReportsPage({ searchParams }: PageProps<"/relatori
           <h2 className="font-semibold">Receitas e despesas por {unit}</h2>
           <p className="mb-3 text-sm text-ink-3">Toque nas colunas para ver os valores.</p>
           <IncomeExpenseChart points={points} unit={unit} />
-        </section>
-
-        <section className="card min-w-0 p-4 lg:p-5">
-          <h2 className="font-semibold">Saldo de cada {unit}</h2>
-          <p className="mb-3 text-sm text-ink-3">Acima da linha sobrou, abaixo faltou.</p>
-          <BalanceChart points={points} unit={unit} />
         </section>
 
         <section className="card min-w-0 p-4 lg:p-5">
@@ -160,7 +160,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/relatori
           )}
         </section>
 
-        <details className="card group min-w-0 self-start">
+        <details className="card group min-w-0 self-start lg:col-span-2">
           <summary className="row cursor-pointer list-none justify-between font-semibold [&::-webkit-details-marker]:hidden">
             Ver em tabela
             <IconChevronDown className="text-ink-3 transition-transform group-open:rotate-180" />
