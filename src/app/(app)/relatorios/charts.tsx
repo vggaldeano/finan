@@ -65,7 +65,7 @@ function Tooltip({ x, width, children }: TooltipProps) {
   const left = Math.min(Math.max(0, x - w / 2), width - w);
   return (
     <div
-      className="pointer-events-none absolute top-0 z-10 rounded-lg border border-border bg-surface px-3 py-2 text-xs shadow-md"
+      className="pointer-events-none absolute top-0 z-10 rounded-2xl border border-border bg-surface px-3 py-2 text-xs shadow-md"
       style={{ left, width: w }}
     >
       {children}

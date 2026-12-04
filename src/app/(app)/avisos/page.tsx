@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth/require-user";
 import { db } from "@/lib/db";
 import { dateToMonthKey } from "@/lib/month";
@@ -27,9 +28,9 @@ export default async function NotificationsPage({ searchParams }: PageProps<"/av
   const fmt = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" });
 
   return (
-    <div>
-      <h1 className="mb-3 text-xl font-semibold">Notificações</h1>
-      <nav aria-label="Filtro" className="mb-3 flex gap-2">
+    <div className="lg:max-w-2xl">
+      <PageHeader title="Notificações" />
+      <nav aria-label="Filtro" className="mb-3 grid grid-cols-2 gap-1 rounded-2xl bg-surface p-1">
         {[
           { href: "/avisos", label: "Todas", active: !onlyUnread },
           { href: "/avisos?filtro=nao-lidas", label: "Não lidas", active: onlyUnread },
@@ -38,8 +39,8 @@ export default async function NotificationsPage({ searchParams }: PageProps<"/av
             key={f.href}
             href={f.href}
             aria-current={f.active ? "page" : undefined}
-            className={`h-9 rounded-full border px-3.5 text-sm leading-9 font-medium ${
-              f.active ? "border-brand bg-brand-soft text-brand" : "border-border text-ink-2"
+            className={`flex h-11 items-center justify-center rounded-xl text-sm font-medium transition-colors ${
+              f.active ? "bg-brand text-on-brand" : "text-ink-2"
             }`}
           >
             {f.label}

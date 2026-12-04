@@ -79,3 +79,53 @@ export const IconX = (p: P) => (
     <path d="M6 6l12 12M18 6L6 18" />
   </svg>
 );
+export const IconChevronDown = (p: P) => (
+  <svg {...base} {...p}>
+    <path d="M6 9l6 6 6-6" />
+  </svg>
+);
+export const IconEye = (p: P) => (
+  <svg {...base} {...p}>
+    <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" />
+    <circle cx="12" cy="12" r="2.8" />
+  </svg>
+);
+export const IconEyeOff = (p: P) => (
+  <svg {...base} {...p}>
+    <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" />
+    <path d="M4 4l16 16" />
+  </svg>
+);
+export const IconCard = (p: P) => (
+  <svg {...base} {...p}>
+    <rect x="3" y="5.5" width="18" height="13" rx="3" />
+    <path d="M3 10h18M7 14.5h3" />
+  </svg>
+);
+export const IconBank = (p: P) => (
+  <svg {...base} {...p}>
+    <path d="M4 10l8-5.5 8 5.5M5.5 10v7.5M10 10v7.5M14 10v7.5M18.5 10v7.5M3.5 20h17" />
+  </svg>
+);
+export const IconCash = (p: P) => (
+  <svg {...base} {...p}>
+    <rect x="3" y="6" width="18" height="12" rx="2.5" />
+    <circle cx="12" cy="12" r="2.5" />
+  </svg>
+);
+export const IconPix = (p: P) => (
+  <svg {...base} {...p}>
+    <path d="M12 3.5l8.5 8.5-8.5 8.5L3.5 12 12 3.5zM8 8l4 4 4-4M8 16l4-4 4 4" />
+  </svg>
+);
+export const IconLock = (p: P) => (
+  <svg {...base} {...p}>
+    <rect x="5" y="10.5" width="14" height="10" rx="3" />
+    <path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" />
+  </svg>
+);
+export const IconWallet = (p: P) => (
+  <svg {...base} {...p}>
+    <path d="M17 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0 0 4h12a2.5 2.5 0 0 1 2.5 2.5v7A2.5 2.5 0 0 1 18 20H6.5a2.5 2.5 0 0 1-2.5-2.5V6M16.5 14h.01" />
+  </svg>
+);

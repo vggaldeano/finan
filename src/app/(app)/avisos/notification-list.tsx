@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { IconClock, IconPencil } from "@/components/icons";
+import { Empty, Message } from "@/components/ui";
 import type { MonthKey } from "@/lib/month";
 import { markAllRead, markRead } from "./actions";
 
@@ -40,41 +42,47 @@ export function NotificationList({ items, newest, emptyText }: { items: Item[]; 
     });
   }
 
-  if (items.length === 0) return <p className="card px-4 py-10 text-center text-sm text-ink-3">{emptyText}</p>;
+  if (items.length === 0) return <Empty>{emptyText}</Empty>;
 
   return (
     <div>
       {hasUnread ? (
-        <div className="mb-2 flex justify-end">
-          <button onClick={readAll} disabled={pending} className="btn-ghost h-10 text-sm text-brand disabled:opacity-60">
+        <div className="mb-1 flex justify-end">
+          <button onClick={readAll} disabled={pending} className="h-11 px-2 text-sm font-semibold text-brand disabled:opacity-60">
             Marcar todas como lidas
           </button>
         </div>
       ) : null}
-      {error ? <p role="alert" className="mb-3 rounded-lg bg-negative-soft px-3 py-2 text-sm text-negative">{error}</p> : null}
-      <ul className="card divide-y divide-border overflow-hidden">
-        {items.map((n) => (
-          <li key={n.id}>
-            <button
-              onClick={() => open(n)}
-              disabled={pending}
-              className={`flex w-full items-start gap-3 px-4 py-3 text-left ${n.read ? "" : "bg-brand-soft"}`}
-            >
-              <span className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${n.read ? "bg-transparent" : "bg-brand"}`} aria-hidden />
-              <span className="min-w-0 flex-1">
-                {n.read ? null : <span className="sr-only">Não lida. </span>}
-                <span className={`block break-words ${n.read ? "text-ink-2" : "font-semibold"}`}>{n.title}</span>
-                {n.detail ? <span className="mt-0.5 block text-sm break-words whitespace-pre-line text-ink-2">{n.detail}</span> : null}
-                <span className="mt-1 flex items-center gap-2 text-xs text-ink-3">
-                  <span className={`chip ${n.type === "DUE" ? "bg-warning-soft text-warning" : "bg-info-soft text-info"}`}>
-                    {n.type === "DUE" ? "conta a vencer" : "alteração"}
-                  </span>
-                  {n.when}
+      {error ? (
+        <div className="mb-3">
+          <Message>{error}</Message>
+        </div>
+      ) : null}
+      <ul className="card rows overflow-hidden">
+        {items.map((n) => {
+          const Icon = n.type === "DUE" ? IconClock : IconPencil;
+          return (
+            <li key={n.id}>
+              <button onClick={() => open(n)} disabled={pending} className="flex w-full items-start gap-3 px-4 py-3.5 text-left">
+                <span
+                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${
+                    n.type === "DUE" ? "bg-warning-soft text-warning" : "bg-info-soft text-info"
+                  }`}
+                >
+                  <Icon width={20} height={20} />
+                  <span className="sr-only">{n.type === "DUE" ? "Conta a vencer." : "Alteração."}</span>
                 </span>
-              </span>
-            </button>
-          </li>
-        ))}
+                <span className="min-w-0 flex-1">
+                  {n.read ? null : <span className="sr-only">Não lida. </span>}
+                  <span className={`block break-words ${n.read ? "text-ink-2" : "font-semibold"}`}>{n.title}</span>
+                  {n.detail ? <span className="mt-0.5 block text-sm break-words whitespace-pre-line text-ink-2">{n.detail}</span> : null}
+                  <span className="mt-1 block text-xs text-ink-3">{n.when}</span>
+                </span>
+                {n.read ? null : <span className="mt-2 h-2.5 w-2.5 shrink-0 rounded-full bg-brand" aria-hidden />}
+              </button>
+            </li>
+          );
+        })}
       </ul>
     </div>
   );

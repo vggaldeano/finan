@@ -98,14 +98,15 @@ export function PushCard({ publicKey, current }: { publicKey: string | null; cur
               ["notifyChanges", "Alterações da família", "Quando a outra pessoa mudar algo no orçamento."],
             ] as const
           ).map(([name, label, hint]) => (
-            <label key={name} className="flex items-center justify-between gap-3">
+            <label key={name} className="flex min-h-12 items-center justify-between gap-3">
               <span>
                 <span className="block font-medium">{label}</span>
-                <span className="block text-xs text-ink-3">{hint}</span>
+                <span className="block text-sm text-ink-3">{hint}</span>
               </span>
               <input
                 type="checkbox"
-                className="h-6 w-6 shrink-0 accent-[var(--brand)]"
+                role="switch"
+                className="switch"
                 checked={current[name]}
                 disabled={pending}
                 onChange={(e) => save({ ...current, [name]: e.target.checked }, "Preferência salva.")}
@@ -122,11 +123,11 @@ export function PushCard({ publicKey, current }: { publicKey: string | null; cur
                   return r.ok ? { ok: true, text: "Teste enviado. Ele deve aparecer em instantes." } : { ok: false, text: r.error };
                 })
               }
-              className="btn-secondary h-11 flex-1"
+              className="btn-secondary flex-1"
             >
               Enviar teste
             </button>
-            <button type="button" disabled={pending} onClick={disable} className="btn-secondary h-11 flex-1 text-negative">
+            <button type="button" disabled={pending} onClick={disable} className="btn-secondary flex-1 text-negative">
               Desativar
             </button>
           </div>
@@ -140,7 +141,7 @@ export function PushCard({ publicKey, current }: { publicKey: string | null; cur
             type="button"
             disabled={pending}
             onClick={() => save({ notifyDue: true, notifyChanges: true }, "Avisos ativados neste aparelho.")}
-            className="btn-primary h-11"
+            className="btn-primary"
           >
             Ativar neste aparelho
           </button>

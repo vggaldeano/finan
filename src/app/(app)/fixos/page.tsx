@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { IconChevronDown } from "@/components/icons";
+import { Empty, PageHeader, SectionTitle } from "@/components/ui";
 import { requireUser } from "@/lib/auth/require-user";
 import { db } from "@/lib/db";
 import { getPaymentMethods } from "@/lib/finance";
@@ -49,64 +51,110 @@ export default async function FixosPage() {
     })
     .filter((v) => v.unpaidCount > 0 || compareMonths(v.lastMonth, current) >= 0);
 
+  const started = active.filter((r) => compareMonths(r.startMonth, current) <= 0);
+  const monthly = (type: RuleItem["type"]) => started.filter((r) => r.type === type).reduce((acc, r) => acc + r.amountCents, 0);
+  const installmentsLeft = planViews.filter((v) => v.p.type === "EXPENSE").reduce((acc, v) => acc + v.remainingCents, 0);
+  const methods = paymentMethods.map((p) => ({ id: p.id, name: p.name }));
+  const expenses = active.filter((r) => r.type === "EXPENSE");
+  const incomes = active.filter((r) => r.type === "INCOME");
+
   return (
     <div>
-      <h1 className="mb-1 text-xl font-semibold">Fixos e parcelados</h1>
-      <p className="mb-5 text-sm text-ink-3">
-        Lançamentos que se repetem todo mês e compras parceladas em andamento.
-      </p>
+      <PageHeader title="Fixos e parcelados" />
 
-      <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-ink-3">Todo mês ({active.length})</h2>
-      <RuleList
-        rules={active}
-        paymentMethods={paymentMethods.map((p) => ({ id: p.id, name: p.name }))}
-        emptyText="Nenhum lançamento fixo. Ao lançar algo, escolha “Todo mês”."
-      />
+      <section className="mb-6 rounded-3xl bg-hero p-5 text-hero-ink">
+        <h2 className="text-sm text-hero-ink-2">Despesas fixas por mês</h2>
+        <p className="mt-0.5 text-4xl font-semibold tracking-tight">{formatBRL(monthly("EXPENSE"))}</p>
+        <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-hero-2 pt-3.5 text-sm">
+          <div>
+            <dt className="text-hero-ink-2">Receitas fixas</dt>
+            <dd className="tabular font-semibold">{formatBRL(monthly("INCOME"))}</dd>
+          </div>
+          <div>
+            <dt className="text-hero-ink-2">Parcelas a pagar</dt>
+            <dd className="tabular font-semibold">{formatBRL(installmentsLeft)}</dd>
+          </div>
+        </dl>
+      </section>
 
-      <h2 className="mt-6 mb-2 text-sm font-semibold uppercase tracking-wide text-ink-3">
-        Parcelamentos em andamento ({planViews.length})
-      </h2>
-      {planViews.length === 0 ? (
-        <p className="card px-4 py-6 text-center text-sm text-ink-3">Nenhum parcelamento em andamento.</p>
-      ) : (
-        <ul className="card divide-y divide-border">
-          {planViews.map(({ p, remainingCents, paidCount, lastMonth, unpaidCount }) => (
-            <li key={p.id} className="px-4 py-3">
-              <div className="flex items-baseline justify-between gap-3">
-                <p className="truncate font-medium">{p.description}</p>
-                <p className="tabular shrink-0 font-semibold">{formatBRL(toCents(p.installmentAmount))}</p>
-              </div>
-              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-2">
-                <div
-                  className="h-full rounded-full bg-brand"
-                  style={{ width: `${Math.min(100, (paidCount / p.totalInstallments) * 100)}%` }}
-                />
-              </div>
-              <p className="mt-1.5 text-xs text-ink-3">
-                {paidCount}/{p.totalInstallments} pagas · termina em {monthShortLabel(lastMonth)}
-                {unpaidCount > 0 ? ` · falta ${formatBRL(remainingCents)}` : ""}
-                {p.type === "INCOME" ? " · receita" : ""}
-              </p>
-            </li>
-          ))}
-        </ul>
-      )}
+      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-2 lg:items-start">
+        <div className="flex min-w-0 flex-col gap-6">
+          {active.length === 0 ? <Empty>Nenhum lançamento fixo. Ao lançar algo, escolha “Todo mês”.</Empty> : null}
+          {expenses.length > 0 ? (
+            <section>
+              <SectionTitle>
+                Despesas de todo mês <span className="font-normal text-ink-3">{expenses.length}</span>
+              </SectionTitle>
+              <RuleList rules={expenses} paymentMethods={methods} />
+            </section>
+          ) : null}
+          {incomes.length > 0 ? (
+            <section>
+              <SectionTitle>
+                Receitas de todo mês <span className="font-normal text-ink-3">{incomes.length}</span>
+              </SectionTitle>
+              <RuleList rules={incomes} paymentMethods={methods} />
+            </section>
+          ) : null}
+        </div>
 
-      {ended.length > 0 ? (
-        <>
-          <h2 className="mt-6 mb-2 text-sm font-semibold uppercase tracking-wide text-ink-3">Encerrados ({ended.length})</h2>
-          <ul className="card divide-y divide-border">
-            {ended.map((r) => (
-              <li key={r.id} className="flex justify-between gap-3 px-4 py-3 text-sm text-ink-3">
-                <span className="truncate">{r.description}</span>
-                <span className="shrink-0">
-                  {monthShortLabel(r.startMonth)} – {r.endMonth ? monthShortLabel(r.endMonth) : ""}
+        <div className="flex min-w-0 flex-col gap-6">
+          <section>
+            <SectionTitle>
+              Parcelamentos <span className="font-normal text-ink-3">{planViews.length}</span>
+            </SectionTitle>
+            {planViews.length === 0 ? (
+              <Empty>Nenhum parcelamento em andamento.</Empty>
+            ) : (
+              <ul className="card rows">
+                {planViews.map(({ p, remainingCents, paidCount, lastMonth, unpaidCount }) => (
+                  <li key={p.id} className="px-4 py-3.5">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <p className="truncate font-medium">{p.description}</p>
+                      <p className={`tabular shrink-0 font-semibold tracking-tight ${p.type === "INCOME" ? "text-positive" : ""}`}>
+                        {formatBRL(toCents(p.installmentAmount))}
+                      </p>
+                    </div>
+                    <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface-2" aria-hidden>
+                      <div
+                        className="h-full rounded-full bg-brand"
+                        style={{ width: `${Math.min(100, (paidCount / p.totalInstallments) * 100)}%` }}
+                      />
+                    </div>
+                    <div className="tabular mt-1.5 flex justify-between gap-3 text-sm text-ink-3">
+                      <span>
+                        {paidCount} de {p.totalInstallments}, até {monthShortLabel(lastMonth)}
+                      </span>
+                      {unpaidCount > 0 ? <span className="shrink-0">falta {formatBRL(remainingCents)}</span> : null}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          {ended.length > 0 ? (
+            <details className="card group">
+              <summary className="row cursor-pointer list-none justify-between font-medium [&::-webkit-details-marker]:hidden">
+                <span>
+                  Encerrados <span className="font-normal text-ink-3">{ended.length}</span>
                 </span>
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : null}
+                <IconChevronDown className="text-ink-3 transition-transform group-open:rotate-180" />
+              </summary>
+              <ul className="rows border-t border-border/70">
+                {ended.map((r) => (
+                  <li key={r.id} className="flex justify-between gap-3 px-4 py-3 text-sm text-ink-3">
+                    <span className="truncate">{r.description}</span>
+                    <span className="shrink-0">
+                      {monthShortLabel(r.startMonth)} a {r.endMonth ? monthShortLabel(r.endMonth) : ""}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
+        </div>
+      </div>
     </div>
   );
 }

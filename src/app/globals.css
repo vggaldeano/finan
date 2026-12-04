@@ -1,24 +1,37 @@
 @import "tailwindcss";
 
+/*
+ * Linguagem visual: fundo névoa, blocos sem borda, um único bloco escuro por tela (hero) para o
+ * número que importa. Cor forte só em ação e em alerta. Texto sobre cor usa os tokens on-*.
+ */
 :root {
-  --bg: #f6f7f9;
+  color-scheme: light;
+  --bg: #edf2f1;
   --surface: #ffffff;
-  --surface-2: #f0f2f5;
-  --border: #e3e6eb;
-  --ink-1: #14171c;
-  --ink-2: #3d4450;
-  --ink-3: #6b7380;
-  --brand: #0f766e;
-  --brand-strong: #0b5e58;
-  --brand-soft: #e3f3f1;
-  --positive: #0f7b45;
-  --positive-soft: #e4f4ea;
-  --negative: #c0362c;
-  --negative-soft: #fbe9e7;
-  --warning: #9a6200;
-  --warning-soft: #fdf3dc;
-  --info: #2f5fb3;
-  --info-soft: #e6eefb;
+  --surface-2: #f0f4f3;
+  --border: #dbe3e1;
+  --ink-1: #10211f;
+  --ink-2: #394947;
+  --ink-3: #5b6a68;
+  --brand: #0b6f66;
+  --brand-strong: #07564f;
+  --brand-soft: #d9efeb;
+  --on-brand: #ffffff;
+  --hero: #0b3b38;
+  --hero-2: #17504c;
+  --hero-ink: #f2fbf9;
+  --hero-ink-2: #a9cdc8;
+  --hero-accent: #6fe3c4;
+  --hero-negative: #ffb3a6;
+  --positive: #0c7443;
+  --positive-soft: #dff3e7;
+  --negative: #bd3327;
+  --negative-soft: #fce8e5;
+  --on-negative: #ffffff;
+  --warning: #8a5700;
+  --warning-soft: #fdf0d3;
+  --info: #2a59ab;
+  --info-soft: #e4edfb;
   /* gráficos (paleta validada: azul/laranja categórico, azul/vermelho divergente) */
   --chart-1: #257de0;
   --chart-2: #f47230;
@@ -29,23 +42,28 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0e1013;
-    --surface: #171a1f;
-    --surface-2: #20242a;
-    --border: #2b3038;
-    --ink-1: #eef0f3;
-    --ink-2: #c3c8d0;
-    --ink-3: #8b93a0;
-    --brand: #2bb3a6;
-    --brand-strong: #4cc9bc;
-    --brand-soft: #123532;
-    --positive: #46c483;
-    --positive-soft: #133524;
-    --negative: #f0776d;
-    --negative-soft: #3d1a17;
-    --warning: #e3a93b;
-    --warning-soft: #3a2c10;
-    --info: #79a3ef;
+    color-scheme: dark;
+    --bg: #0a1110;
+    --surface: #141d1c;
+    --surface-2: #1e2928;
+    --border: #2c3937;
+    --ink-1: #ecf3f2;
+    --ink-2: #c0cdcb;
+    --ink-3: #8fa09d;
+    --brand: #43c9b5;
+    --brand-strong: #6bdac9;
+    --brand-soft: #123833;
+    --on-brand: #04211d;
+    --hero: #0f3f3b;
+    --hero-2: #1c5752;
+    --positive: #4fca8a;
+    --positive-soft: #123524;
+    --negative: #f58378;
+    --negative-soft: #3d1b18;
+    --on-negative: #2b0805;
+    --warning: #e8b04a;
+    --warning-soft: #382a10;
+    --info: #86acf2;
     --info-soft: #18263f;
     --chart-1: #338ced;
     --chart-2: #e76624;
@@ -66,16 +84,23 @@
   --color-brand: var(--brand);
   --color-brand-strong: var(--brand-strong);
   --color-brand-soft: var(--brand-soft);
+  --color-on-brand: var(--on-brand);
+  --color-hero: var(--hero);
+  --color-hero-2: var(--hero-2);
+  --color-hero-ink: var(--hero-ink);
+  --color-hero-ink-2: var(--hero-ink-2);
+  --color-hero-accent: var(--hero-accent);
+  --color-hero-negative: var(--hero-negative);
   --color-positive: var(--positive);
   --color-positive-soft: var(--positive-soft);
   --color-negative: var(--negative);
   --color-negative-soft: var(--negative-soft);
+  --color-on-negative: var(--on-negative);
   --color-warning: var(--warning);
   --color-warning-soft: var(--warning-soft);
   --color-info: var(--info);
   --color-info-soft: var(--info-soft);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-onest), system-ui, sans-serif;
 }
 
 html {
@@ -86,7 +111,24 @@ html {
 body {
   background: var(--bg);
   color: var(--ink-1);
-  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  font-family: var(--font-onest), system-ui, sans-serif;
+}
+
+/* sem atraso nem zoom por toque duplo */
+a,
+button,
+input,
+select,
+label,
+summary {
+  touch-action: manipulation;
+}
+
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
 }
 
 .tabular {
@@ -95,21 +137,77 @@ body {
 
 @layer components {
   .card {
-    @apply rounded-2xl border border-border bg-surface;
+    @apply rounded-3xl bg-surface;
+  }
+  /* linha de uma lista dentro de um .card */
+  .row {
+    @apply flex min-h-16 w-full items-center gap-3 px-4 py-2.5 text-left;
+  }
+  .rows > * + * {
+    @apply border-t border-border/70;
   }
   .field {
-    @apply h-12 w-full rounded-xl border border-border bg-surface px-3.5 text-base text-ink-1 outline-none transition placeholder:text-ink-3 focus:border-brand focus:ring-2 focus:ring-brand/25;
+    @apply h-12 w-full min-w-0 rounded-2xl border border-border bg-surface-2 px-4 text-base text-ink-1 outline-none transition-colors placeholder:text-ink-3 focus:border-brand focus:bg-surface;
+  }
+  select.field {
+    @apply appearance-none bg-no-repeat pr-10;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237b8a88' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    background-position: right 0.875rem center;
+    background-size: 1.25rem;
+  }
+  .btn-primary,
+  .btn-secondary,
+  .btn-danger {
+    @apply inline-flex h-12 items-center justify-center gap-2 rounded-2xl px-4 font-semibold transition active:scale-[0.98] disabled:opacity-60;
   }
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-4 font-semibold text-white transition active:scale-[0.98] disabled:opacity-60;
+    @apply bg-brand text-on-brand hover:bg-brand-strong;
   }
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-surface px-4 font-medium text-ink-1 transition active:scale-[0.98] disabled:opacity-60;
+    @apply bg-surface-2 text-ink-1 hover:bg-border;
   }
-  .btn-ghost {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl px-3 font-medium text-ink-2 transition hover:bg-surface-2 active:scale-[0.98];
+  .btn-danger {
+    @apply bg-negative text-on-negative;
   }
-  .chip {
-    @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium;
+  .btn-icon {
+    @apply inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-2 transition hover:bg-surface active:scale-95;
+  }
+  .switch {
+    @apply relative h-8 w-13 shrink-0 cursor-pointer appearance-none rounded-full bg-ink-3 transition-colors checked:bg-brand disabled:opacity-60;
+  }
+  .switch::after {
+    content: "";
+    @apply absolute top-1 left-1 h-6 w-6 rounded-full bg-surface transition-transform;
+  }
+  .switch:checked::after {
+    @apply translate-x-5;
+  }
+  /* Folha: sobe de baixo no celular, centralizada em telas maiores. Ver components/sheet.tsx */
+  .sheet {
+    @apply fixed inset-x-0 top-auto bottom-0 mx-auto my-0 max-h-[94dvh] w-full max-w-lg overflow-hidden rounded-t-[1.75rem] bg-surface p-0 text-ink-1 outline-none sm:top-0 sm:my-auto sm:h-fit sm:rounded-[1.75rem];
+    transition:
+      transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1),
+      opacity 0.2s;
+  }
+  .sheet::backdrop {
+    background: rgb(4 20 18 / 0.55);
+  }
+}
+
+@starting-style {
+  .sheet[open] {
+    transform: translateY(3rem);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after,
+  ::backdrop {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { IconChevronDown } from "@/components/icons";
+import { PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth/require-user";
 import { db } from "@/lib/db";
 import { formatBRL, toCents } from "@/lib/money";
@@ -7,6 +9,8 @@ import { addMonths, currentMonthKey, dateToMonthKey, monthRange, monthToDate } f
 import { BalanceChart, IncomeExpenseChart, type SeriesPoint } from "./charts";
 
 export const metadata: Metadata = { title: "Relatórios" };
+
+const plain = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const PERIODS = [
   { key: "6", label: "6 meses", months: 6 },
@@ -74,22 +78,26 @@ export default async function ReportsPage({ searchParams }: PageProps<"/relatori
     }))
     .filter((r) => r.cents > 0)
     .sort((a, b) => b.cents - a.cents);
+  const methodTotal = Math.max(1, methodRows.reduce((acc, r) => acc + r.cents, 0));
   const maxMethod = Math.max(1, ...methodRows.map((r) => r.cents));
 
   const unit = period.months ? "mês" : "ano";
 
+  const balance = totals.income - totals.expense;
+  const average = Math.round(balance / Math.max(1, monthly.size));
+
   return (
     <div>
-      <h1 className="mb-3 text-xl font-semibold">Relatórios</h1>
+      <PageHeader title="Relatórios" />
 
-      <nav aria-label="Período" className="mb-4 flex gap-2 overflow-x-auto">
+      <nav aria-label="Período" className="mb-3 grid grid-cols-4 gap-1 rounded-2xl bg-surface p-1 lg:max-w-md">
         {PERIODS.map((p) => (
           <Link
             key={p.key}
             href={`/relatorios?periodo=${p.key}`}
             aria-current={p.key === period.key ? "page" : undefined}
-            className={`h-9 shrink-0 rounded-full border px-3.5 text-sm leading-9 font-medium ${
-              p.key === period.key ? "border-brand bg-brand-soft text-brand" : "border-border text-ink-2"
+            className={`flex h-11 items-center justify-center rounded-xl text-sm font-medium whitespace-nowrap transition-colors ${
+              p.key === period.key ? "bg-brand text-on-brand" : "text-ink-2"
             }`}
           >
             {p.label}
@@ -97,84 +105,93 @@ export default async function ReportsPage({ searchParams }: PageProps<"/relatori
         ))}
       </nav>
 
-      <section className="mb-3 grid grid-cols-3 gap-2">
-        <Stat label="Receitas" value={formatBRL(totals.income)} />
-        <Stat label="Despesas" value={formatBRL(totals.expense)} />
-        <Stat
-          label="Saldo"
-          value={formatBRL(totals.income - totals.expense)}
-          negative={totals.income - totals.expense < 0}
-        />
+      <section className="mb-3 rounded-3xl bg-hero p-5 text-hero-ink">
+        <h2 className="text-sm text-hero-ink-2">{balance < 0 ? "Faltou no período" : "Sobrou no período"}</h2>
+        <p className={`mt-0.5 text-4xl font-semibold tracking-tight ${balance < 0 ? "text-hero-negative" : ""}`}>
+          {formatBRL(Math.abs(balance))}
+        </p>
+        <p className="tabular mt-1 text-sm text-hero-ink-2">em média, {formatBRL(Math.abs(average))} por mês</p>
+        <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-hero-2 pt-3.5 text-sm">
+          <div>
+            <dt className="text-hero-ink-2">Receitas</dt>
+            <dd className="tabular font-semibold">{formatBRL(totals.income)}</dd>
+          </div>
+          <div>
+            <dt className="text-hero-ink-2">Despesas</dt>
+            <dd className="tabular font-semibold">{formatBRL(totals.expense)}</dd>
+          </div>
+        </dl>
       </section>
 
-      <section className="card mb-3 p-4">
-        <h2 className="font-semibold">Receitas e despesas por {unit}</h2>
-        <p className="mb-3 text-xs text-ink-3">Até {unit === "mês" ? "o mês atual" : "o ano atual"}. Toque nas colunas para ver os valores.</p>
-        <IncomeExpenseChart points={points} unit={unit} />
-      </section>
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+        <section className="card min-w-0 p-4 lg:p-5">
+          <h2 className="font-semibold">Receitas e despesas por {unit}</h2>
+          <p className="mb-3 text-sm text-ink-3">Toque nas colunas para ver os valores.</p>
+          <IncomeExpenseChart points={points} unit={unit} />
+        </section>
 
-      <section className="card mb-3 p-4">
-        <h2 className="font-semibold">Saldo de cada {unit}</h2>
-        <p className="mb-3 text-xs text-ink-3">Receitas menos despesas. Acima da linha sobrou, abaixo faltou.</p>
-        <BalanceChart points={points} unit={unit} />
-      </section>
+        <section className="card min-w-0 p-4 lg:p-5">
+          <h2 className="font-semibold">Saldo de cada {unit}</h2>
+          <p className="mb-3 text-sm text-ink-3">Acima da linha sobrou, abaixo faltou.</p>
+          <BalanceChart points={points} unit={unit} />
+        </section>
 
-      <section className="card mb-3 p-4">
-        <h2 className="font-semibold">Despesas por conta ou cartão</h2>
-        <p className="mb-3 text-xs text-ink-3">Soma das despesas no período.</p>
-        {methodRows.length === 0 ? (
-          <p className="text-sm text-ink-3">Sem despesas no período.</p>
-        ) : (
-          <ul className="flex flex-col gap-2.5">
-            {methodRows.map((r) => (
-              <li key={r.name}>
-                <div className="mb-1 flex justify-between gap-3 text-sm">
-                  <span className="truncate text-ink-2">{r.name}</span>
-                  <span className="tabular shrink-0 font-medium">{formatBRL(r.cents)}</span>
-                </div>
-                <div className="h-2.5 rounded-r bg-surface-2">
-                  <div className="h-full rounded-r bg-[var(--chart-1)]" style={{ width: `${(r.cents / maxMethod) * 100}%` }} />
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+        <section className="card min-w-0 p-4 lg:p-5">
+          <h2 className="mb-3 font-semibold">Despesas por conta ou cartão</h2>
+          {methodRows.length === 0 ? (
+            <p className="text-sm text-ink-3">Sem despesas no período.</p>
+          ) : (
+            <ul className="flex flex-col gap-3.5">
+              {methodRows.map((r) => (
+                <li key={r.name}>
+                  <div className="mb-1.5 flex items-baseline justify-between gap-3 text-sm">
+                    <span className="truncate font-medium">{r.name}</span>
+                    <span className="tabular shrink-0">
+                      <span className="mr-2 text-ink-3">{Math.round((r.cents / methodTotal) * 100)}%</span>
+                      <span className="font-semibold">{formatBRL(r.cents)}</span>
+                    </span>
+                  </div>
+                  <div className="h-2 rounded-r bg-surface-2">
+                    <div className="h-full rounded-r bg-[var(--chart-1)]" style={{ width: `${(r.cents / maxMethod) * 100}%` }} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
 
-      <details className="card p-4">
-        <summary className="cursor-pointer font-semibold">Ver em tabela</summary>
-        <table className="tabular mt-3 w-full text-sm">
-          <thead>
-            <tr className="text-left text-xs text-ink-3">
-              <th className="py-1 font-medium">{unit === "mês" ? "Mês" : "Ano"}</th>
-              <th className="py-1 text-right font-medium">Receitas</th>
-              <th className="py-1 text-right font-medium">Despesas</th>
-              <th className="py-1 text-right font-medium">Saldo</th>
-            </tr>
-          </thead>
-          <tbody>
-            {[...points].reverse().map((p) => (
-              <tr key={p.key} className="border-t border-border">
-                <td className="py-1.5">{p.key.length === 7 ? `${p.key.slice(5)}/${p.key.slice(2, 4)}` : p.key}</td>
-                <td className="py-1.5 text-right">{formatBRL(p.incomeCents)}</td>
-                <td className="py-1.5 text-right">{formatBRL(p.expenseCents)}</td>
-                <td className={`py-1.5 text-right ${p.incomeCents - p.expenseCents < 0 ? "text-negative" : ""}`}>
-                  {formatBRL(p.incomeCents - p.expenseCents)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </details>
-    </div>
-  );
-}
-
-function Stat({ label, value, negative }: { label: string; value: string; negative?: boolean }) {
-  return (
-    <div className="card px-3 py-2.5">
-      <p className="text-xs text-ink-3">{label}</p>
-      <p className={`mt-0.5 truncate text-sm font-semibold ${negative ? "text-negative" : ""}`}>{value}</p>
+        <details className="card group min-w-0 self-start">
+          <summary className="row cursor-pointer list-none justify-between font-semibold [&::-webkit-details-marker]:hidden">
+            Ver em tabela
+            <IconChevronDown className="text-ink-3 transition-transform group-open:rotate-180" />
+          </summary>
+          <div className="overflow-x-auto px-4 pb-4">
+            <table className="tabular w-full text-sm whitespace-nowrap">
+              <caption className="pb-1 text-left text-xs text-ink-3">Valores em R$</caption>
+              <thead>
+                <tr className="text-left text-ink-3">
+                  <th className="py-1.5 pr-3 font-medium">{unit === "mês" ? "Mês" : "Ano"}</th>
+                  <th className="py-1.5 pr-3 text-right font-medium">Receitas</th>
+                  <th className="py-1.5 pr-3 text-right font-medium">Despesas</th>
+                  <th className="py-1.5 text-right font-medium">Saldo</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...points].reverse().map((p) => (
+                  <tr key={p.key} className="border-t border-border/70">
+                    <td className="py-2 pr-3">{p.key.length === 7 ? `${p.key.slice(5)}/${p.key.slice(2, 4)}` : p.key}</td>
+                    <td className="py-2 pr-3 text-right">{plain.format(p.incomeCents / 100)}</td>
+                    <td className="py-2 pr-3 text-right">{plain.format(p.expenseCents / 100)}</td>
+                    <td className={`py-2 text-right font-medium ${p.incomeCents - p.expenseCents < 0 ? "text-negative" : ""}`}>
+                      {plain.format((p.incomeCents - p.expenseCents) / 100)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      </div>
     </div>
   );
 }

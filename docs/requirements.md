@@ -3,10 +3,10 @@ Referência: planilha "Orçamento Familiar v2" (um bloco por mês com receitas, 
 
 1. **Acesso** — cada pessoa da família tem usuário e senha; todos compartilham o mesmo orçamento.
    Não há cadastro pela tela. Troca de senha e "sair dos outros aparelhos" em Ajustes.
-2. **Mês** — navegação ◀ ▶; resumo com receitas, despesas, saldo do mês, pago × a pagar e saldo acumulado
-   (equivale ao "Saldo Anterior" da planilha; em Ajustes dá para recomeçá-lo em um mês, com saldo inicial); lista por dia de vencimento com destaque para vencidas e
-   "vence hoje"; tocar no círculo marca como pago (com desfazer); tocar no item abre a edição.
-3. **Lançamentos** — receita ou despesa; status Pendente / Agendado / Pago (Recebido); conta/cartão;
+2. **Mês** — navegação ◀ ▶ ou toque no nome do mês para ir direto a qualquer um; resumo com receitas, despesas, saldo do mês, pago × a pagar e saldo acumulado
+   (equivale ao "Saldo Anterior" da planilha; em Ajustes dá para recomeçá-lo em um mês, com saldo inicial); lista separada em vencidas, a pagar e
+   pagas, com o total de cada grupo e destaque para "vence hoje"; tocar no círculo marca como pago (com desfazer); tocar no item abre a edição.
+3. **Lançamentos** — botão + em todas as telas (e atalho ao segurar o ícone do app); receita ou despesa; status Pendente / Agendado / Pago (Recebido); conta/cartão;
    avulso, parcelado (gera N parcelas) ou todo mês (recorrente, com fim opcional). Editar/excluir
    "só este" ou "este e os próximos" em parcelas e fixos.
 4. **Fixos** — lista de recorrências (editar valor a partir do mês atual, encerrar) e parcelamentos em

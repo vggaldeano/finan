@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
+import { PageHeader, SectionTitle } from "@/components/ui";
 import { requireUser } from "@/lib/auth/require-user";
 import { db } from "@/lib/db";
 import { getOpeningBalance, getPaymentMethods } from "@/lib/finance";
 import { currentMonthKey } from "@/lib/month";
 import { logoutAction } from "../../login/actions";
 import { pushConfig } from "@/lib/push";
-import { OpeningBalanceForm } from "./opening-balance-form";
+import { OpeningBalanceSetting } from "./opening-balance-form";
 import { PushCard } from "./push-card";
-import { PasswordForm, PaymentMethods, SessionsCard } from "./settings-forms";
+import { PasswordSetting, PaymentMethods, SessionsList } from "./settings-forms";
 
 export const metadata: Metadata = { title: "Ajustes" };
 
@@ -38,64 +39,69 @@ export default async function SettingsPage() {
   const fmt = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" });
 
   return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-xl font-semibold">Ajustes</h1>
-        <p className="text-sm text-ink-3">
-          Conectado como <span className="font-medium text-ink-2">{user.name}</span> ({user.username})
-        </p>
+    <div>
+      <PageHeader title="Ajustes" />
+
+      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-2 lg:items-start">
+        <div className="flex min-w-0 flex-col gap-6">
+          <section>
+            <SectionTitle>Contas e cartões</SectionTitle>
+            <PaymentMethods methods={methods} />
+          </section>
+
+          <section>
+            <SectionTitle>Orçamento</SectionTitle>
+            <OpeningBalanceSetting opening={opening} currentMonth={currentMonthKey()} />
+          </section>
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-6">
+          <section>
+            <SectionTitle>Avisos neste aparelho</SectionTitle>
+            <PushCard publicKey={pushConfig()?.publicKey ?? null} current={push} />
+          </section>
+
+          <section>
+            <SectionTitle>Família</SectionTitle>
+            <ul className="card rows">
+              {members.map((m) => (
+                <li key={m.id} className="row">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-soft font-semibold text-brand" aria-hidden>
+                    {m.user.name.slice(0, 1).toUpperCase()}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium">{m.user.name}</span>
+                    <span className="block truncate text-sm text-ink-3">{m.user.username}</span>
+                  </span>
+                  {m.userId === user.id ? <span className="text-sm text-ink-3">você</span> : null}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2 px-1 text-sm text-ink-3">Novos acessos são criados no terminal: npm run user:create.</p>
+          </section>
+
+          <section>
+            <SectionTitle>Segurança</SectionTitle>
+            <div className="card rows">
+              <PasswordSetting />
+              <SessionsList
+                sessions={sessions.map((s) => ({
+                  id: s.id,
+                  label: describeAgent(s.userAgent),
+                  when: fmt.format(s.lastSeenAt),
+                  current: s.id === user.sessionId,
+                }))}
+              />
+            </div>
+          </section>
+
+          <form action={logoutAction}>
+            <button type="submit" className="h-12 w-full rounded-2xl bg-surface font-semibold text-negative">
+              Sair da conta
+            </button>
+          </form>
+        </div>
       </div>
-
-      <section>
-        <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-ink-3">Contas e cartões</h2>
-        <PaymentMethods methods={methods} />
-      </section>
-
-      <section>
-        <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-ink-3">Avisos neste aparelho</h2>
-        <PushCard publicKey={pushConfig()?.publicKey ?? null} current={push} />
-      </section>
-
-      <section>
-        <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-ink-3">Saldo acumulado</h2>
-        <OpeningBalanceForm opening={opening} currentMonth={currentMonthKey()} />
-      </section>
-
-      <section>
-        <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-ink-3">Família</h2>
-        <ul className="card divide-y divide-border">
-          {members.map((m) => (
-            <li key={m.id} className="flex justify-between px-4 py-3 text-sm">
-              <span>{m.user.name}</span>
-              <span className="text-ink-3">{m.user.username}</span>
-            </li>
-          ))}
-        </ul>
-        <p className="mt-1.5 text-xs text-ink-3">Novos acessos são criados no terminal: npm run user:create.</p>
-      </section>
-
-      <section>
-        <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-ink-3">Trocar senha</h2>
-        <PasswordForm />
-      </section>
-
-      <section>
-        <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-ink-3">Aparelhos conectados</h2>
-        <SessionsCard
-          sessions={sessions.map((s) => ({
-            id: s.id,
-            label: describeAgent(s.userAgent),
-            when: fmt.format(s.lastSeenAt),
-            current: s.id === user.sessionId,
-          }))}
-        />
-      </section>
-
-      <form action={logoutAction}>
-        <button type="submit" className="btn-secondary h-12 w-full text-negative">
-          Sair
-        </button>
-      </form>
     </div>
   );
 }

@@ -1,6 +1,9 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { IconChevronRight } from "@/components/icons";
+import { Sheet } from "@/components/sheet";
+import { Field } from "@/components/ui";
 import { formatBRL } from "@/lib/money";
 import { monthShortLabel, type MonthKey } from "@/lib/month";
 import { endRecurrence, updateRecurrence } from "./actions";
@@ -20,38 +23,35 @@ export type RuleItem = {
 export function RuleList({
   rules,
   paymentMethods,
-  emptyText,
 }: {
   rules: RuleItem[];
   paymentMethods: { id: string; name: string }[];
-  emptyText: string;
 }) {
-  const [open, setOpen] = useState<string | null>(null);
-  if (rules.length === 0) return <p className="card px-4 py-6 text-center text-sm text-ink-3">{emptyText}</p>;
+  const [editing, setEditing] = useState<RuleItem | null>(null);
   return (
-    <ul className="card divide-y divide-border">
-      {rules.map((r) => (
-        <li key={r.id}>
-          <button onClick={() => setOpen(open === r.id ? null : r.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left">
-            <span
-              className={`h-2 w-2 shrink-0 rounded-full ${r.type === "INCOME" ? "bg-positive" : "bg-negative"}`}
-              aria-label={r.type === "INCOME" ? "Receita" : "Despesa"}
-            />
-            <div className="min-w-0 flex-1">
-              <p className="truncate font-medium">{r.description}</p>
-              <p className="text-xs text-ink-3">
-                {r.dueDay ? `dia ${r.dueDay} · ` : ""}
-                {r.paymentMethodName ? `${r.paymentMethodName} · ` : ""}
-                desde {monthShortLabel(r.startMonth)}
-                {r.endMonth ? ` até ${monthShortLabel(r.endMonth)}` : ""}
-              </p>
-            </div>
-            <span className="tabular shrink-0 font-semibold">{formatBRL(r.amountCents)}</span>
-          </button>
-          {open === r.id ? <RuleEditor rule={r} paymentMethods={paymentMethods} onDone={() => setOpen(null)} /> : null}
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul className="card rows overflow-hidden">
+        {rules.map((r) => (
+          <li key={r.id}>
+            <button onClick={() => setEditing(r)} aria-haspopup="dialog" className="row">
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium">{r.description}</span>
+                <span className="block truncate text-sm text-ink-3">
+                  {[r.dueDay ? `dia ${r.dueDay}` : null, r.endMonth ? `até ${monthShortLabel(r.endMonth)}` : null, r.paymentMethodName]
+                    .filter(Boolean)
+                    .join(" · ") || "sem dia definido"}
+                </span>
+              </span>
+              <span className={`tabular shrink-0 font-semibold tracking-tight ${r.type === "INCOME" ? "text-positive" : ""}`}>
+                {formatBRL(r.amountCents)}
+              </span>
+              <IconChevronRight width={18} height={18} className="-mr-1 shrink-0 text-ink-3" />
+            </button>
+          </li>
+        ))}
+      </ul>
+      {editing ? <RuleEditor rule={editing} paymentMethods={paymentMethods} onDone={() => setEditing(null)} /> : null}
+    </>
   );
 }
 
@@ -95,49 +95,73 @@ function RuleEditor({
   }
 
   return (
-    <div className="flex flex-col gap-3 bg-surface-2 px-4 py-4">
-      <input className="field" value={description} onChange={(e) => setDescription(e.target.value)} aria-label="Descrição" />
-      <div className="grid grid-cols-[1fr_5rem] gap-3">
-        <input
-          className="field tabular"
-          inputMode="decimal"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value.replace(/[^\d,.]/g, ""))}
-          aria-label="Valor"
-        />
-        <input
-          className="field tabular"
-          inputMode="numeric"
-          value={dueDay}
-          placeholder="Dia"
-          onChange={(e) => setDueDay(e.target.value.replace(/\D/g, "").slice(0, 2))}
-          aria-label="Dia"
-        />
-      </div>
-      <select className="field" value={paymentMethodId} onChange={(e) => setPaymentMethodId(e.target.value)} aria-label="Conta ou cartão">
-        <option value="">— nenhum —</option>
-        {paymentMethods.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.name}
-          </option>
-        ))}
-      </select>
-      <p className="text-xs text-ink-3">As mudanças valem do mês atual em diante (o que já foi pago não muda).</p>
-      {error ? <p className="text-sm text-negative">{error}</p> : null}
-      <div className="flex gap-2">
-        <button onClick={save} disabled={pending} className="btn-primary h-11 flex-1">
-          Salvar
-        </button>
-        {confirmEnd ? (
-          <button onClick={end} disabled={pending} className="h-11 flex-1 rounded-xl bg-negative font-semibold text-white">
-            Confirmar
-          </button>
+    <Sheet
+      title="Editar lançamento fixo"
+      onClose={onDone}
+      onSubmit={save}
+      error={error}
+      footer={
+        confirmEnd ? (
+          <>
+            <button type="button" onClick={() => setConfirmEnd(false)} className="btn-secondary flex-1">
+              Cancelar
+            </button>
+            <button type="button" onClick={end} disabled={pending} className="btn-danger flex-1">
+              Encerrar
+            </button>
+          </>
         ) : (
-          <button onClick={() => setConfirmEnd(true)} className="btn-secondary h-11 flex-1 text-negative">
-            Encerrar
+          <button type="submit" disabled={pending} className="btn-primary flex-1">
+            {pending ? "Salvando…" : "Salvar"}
+          </button>
+        )
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <p className="text-sm text-ink-3">
+          Todo mês desde {monthShortLabel(rule.startMonth)}. As mudanças valem do mês atual em diante; o que já foi pago não muda.
+        </p>
+        <Field label="Descrição">
+          <input className="field" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={120} required autoComplete="off" />
+        </Field>
+        <div className="grid grid-cols-[1fr_5.5rem] gap-3">
+          <Field label="Valor (R$)">
+            <input
+              className="field tabular"
+              inputMode="decimal"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value.replace(/[^\d,.]/g, ""))}
+              autoComplete="off"
+              required
+            />
+          </Field>
+          <Field label="Dia">
+            <input
+              className="field tabular text-center"
+              inputMode="numeric"
+              value={dueDay}
+              placeholder="—"
+              onChange={(e) => setDueDay(e.target.value.replace(/\D/g, "").slice(0, 2))}
+              autoComplete="off"
+            />
+          </Field>
+        </div>
+        <Field label="Conta ou cartão">
+          <select className="field" value={paymentMethodId} onChange={(e) => setPaymentMethodId(e.target.value)}>
+            <option value="">Nenhum</option>
+            {paymentMethods.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        {confirmEnd ? null : (
+          <button type="button" onClick={() => setConfirmEnd(true)} className="h-11 font-medium text-negative">
+            Encerrar este lançamento fixo
           </button>
         )}
       </div>
-    </div>
+    </Sheet>
   );
 }

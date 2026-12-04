@@ -10,9 +10,10 @@ export async function generateMetadata({ params }: PageProps<"/mes/[mes]">): Pro
   return { title: isMonthKey(mes) ? monthLabel(mes) : "Mês" };
 }
 
-export default async function MonthPage({ params }: PageProps<"/mes/[mes]">) {
+export default async function MonthPage({ params, searchParams }: PageProps<"/mes/[mes]">) {
   const { mes } = await params;
   if (!isMonthKey(mes)) notFound();
+  const { novo } = await searchParams;
   const user = await requireUser();
   const [view, paymentMethods] = await Promise.all([
     getMonthView(user.householdId, mes),
@@ -24,6 +25,7 @@ export default async function MonthPage({ params }: PageProps<"/mes/[mes]">) {
       paymentMethods={paymentMethods.map((p) => ({ id: p.id, name: p.name }))}
       currentMonth={currentMonthKey()}
       today={todayDayOfMonth()}
+      openNew={novo === "1"}
     />
   );
 }

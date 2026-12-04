@@ -1,20 +1,35 @@
 "use client";
 
 import Link from "next/link";
+import { unstable_rethrow } from "next/navigation";
 import { useEffect, useMemo, useOptimistic, useState, useTransition } from "react";
-import { IconCheck, IconChevronLeft, IconChevronRight, IconClock, IconPencil, IconPlus } from "@/components/icons";
-import type { EntryView, MonthView, TxStatus } from "@/lib/finance";
+import { NEW_ENTRY_EVENT } from "@/components/app-nav";
+import { IconCheck, IconChevronDown, IconChevronLeft, IconChevronRight, IconClock, IconPencil, IconRepeat } from "@/components/icons";
+import { Empty, Message, SectionTitle } from "@/components/ui";
+import { summarize } from "@/lib/balance";
+import type { EntryView, MonthView, TxStatus, TxType } from "@/lib/finance";
 import { formatBRL } from "@/lib/money";
-import { addMonths, compareMonths, monthLabel, monthShortLabel, type MonthKey } from "@/lib/month";
+import { addMonths, compareMonths, MONTH_NAMES, monthShortLabel, parseMonthKey, type MonthKey } from "@/lib/month";
 import { setEntryStatus } from "../../entry-actions";
 import { EntrySheet, type PaymentOption } from "./entry-sheet";
+import { MonthPicker } from "./month-picker";
 
-type Props = { view: MonthView; paymentMethods: PaymentOption[]; currentMonth: MonthKey; today: number };
+type Props = {
+  view: MonthView;
+  paymentMethods: PaymentOption[];
+  currentMonth: MonthKey;
+  today: number;
+  /** Abre já com a folha de novo lançamento (botão + das outras telas e atalho do ícone). */
+  openNew: boolean;
+};
 type Toast = { id: string; text: string; undoStatus: TxStatus } | null;
 
-export function MonthScreen({ view, paymentMethods, currentMonth, today }: Props) {
-  const [tab, setTab] = useState<"EXPENSE" | "INCOME">("EXPENSE");
-  const [sheet, setSheet] = useState<{ entry: EntryView | null } | null>(null);
+const sum = (list: EntryView[]) => list.reduce((acc, e) => acc + e.amountCents, 0);
+
+export function MonthScreen({ view, paymentMethods, currentMonth, today, openNew }: Props) {
+  const [tab, setTab] = useState<TxType>("EXPENSE");
+  const [sheet, setSheet] = useState<{ entry: EntryView | null } | null>(openNew ? { entry: null } : null);
+  const [picking, setPicking] = useState(false);
   const [toast, setToast] = useState<Toast>(null);
   const [error, setError] = useState<string | null>(null);
   const [, startTransition] = useTransition();
@@ -30,207 +45,191 @@ export function MonthScreen({ view, paymentMethods, currentMonth, today }: Props
     const t = setTimeout(() => setToast(null), 5000);
     return () => clearTimeout(t);
   }, [toast]);
-  const s = useMemo(() => {
-    let income = 0, expense = 0, paid = 0, received = 0;
-    for (const e of entries) {
-      if (e.type === "INCOME") {
-        income += e.amountCents;
-        if (e.status === "PAID") received += e.amountCents;
-      } else {
-        expense += e.amountCents;
-        if (e.status === "PAID") paid += e.amountCents;
-      }
-    }
-    return { income, expense, paid, received, balance: income - expense };
-  }, [entries]);
 
-  const list = entries.filter((e) => e.type === tab);
+  useEffect(() => {
+    const open = (e: Event) => {
+      e.preventDefault();
+      setSheet({ entry: null });
+    };
+    window.addEventListener(NEW_ENTRY_EVENT, open);
+    return () => window.removeEventListener(NEW_ENTRY_EVENT, open);
+  }, []);
+
+  // tira o ?novo=1 do endereço, para a folha não reabrir ao recarregar
+  useEffect(() => {
+    if (openNew) window.history.replaceState(null, "", window.location.pathname);
+  }, [openNew]);
+
+  const s = useMemo(() => summarize(entries), [entries]);
+  const accumulated = view.previousBalanceCents + s.balanceCents;
+  const paidPercent = s.expenseCents > 0 ? Math.min(100, Math.floor((s.paidCents / s.expenseCents) * 100)) : 0;
+
   const isPastMonth = compareMonths(view.month, currentMonth) < 0;
   const isCurrentMonth = view.month === currentMonth;
+  const { year, month } = parseMonthKey(view.month);
 
-  function changeStatus(e: EntryView, next: TxStatus) {
-    const previous = e.status;
+  const isOverdue = (e: EntryView) =>
+    e.status !== "PAID" && (isPastMonth || (isCurrentMonth && e.dueDay !== null && e.dueDay < today));
+
+  const list = entries.filter((e) => e.type === tab);
+  const open = list.filter((e) => e.status !== "PAID" && !isOverdue(e));
+  const groups = [
+    { title: tab === "EXPENSE" ? "Vencidas" : "Atrasadas", items: list.filter(isOverdue) },
+    // sem dia definido vai para o fim
+    { title: tab === "EXPENSE" ? "A pagar" : "A receber", items: [...open.filter((e) => e.dueDay !== null), ...open.filter((e) => e.dueDay === null)] },
+    { title: tab === "EXPENSE" ? "Pagas" : "Recebidas", items: list.filter((e) => e.status === "PAID") },
+  ].filter((g) => g.items.length > 0);
+
+  function sendStatus(id: string, status: TxStatus, onDone?: () => void) {
     setError(null);
     startTransition(async () => {
-      applyStatus({ id: e.id, status: next });
-      const r = await setEntryStatus({ id: e.id, status: next });
-      if (!r.ok) {
-        setError(r.error);
-        return;
+      applyStatus({ id, status });
+      try {
+        const r = await setEntryStatus({ id, status });
+        if (r.ok) onDone?.();
+        else setError(r.error);
+      } catch (err) {
+        unstable_rethrow(err);
+        setError("Não foi possível salvar. Verifique a conexão e tente de novo.");
       }
-      setToast({
-        id: e.id,
-        text: next === "PAID" ? (e.type === "INCOME" ? "Marcado como recebido" : "Marcado como pago") : "Marcado como pendente",
-        undoStatus: previous,
-      });
     });
+  }
+
+  function toggle(e: EntryView) {
+    const next: TxStatus = e.status === "PAID" ? "PENDING" : "PAID";
+    const text = next === "PENDING" ? "voltou a ficar pendente" : e.type === "INCOME" ? "recebida" : "paga";
+    sendStatus(e.id, next, () => setToast({ id: e.id, text: `${e.description}: ${text}`, undoStatus: e.status }));
   }
 
   function undo() {
     if (!toast) return;
-    const { id, undoStatus } = toast;
     setToast(null);
-    startTransition(async () => {
-      applyStatus({ id, status: undoStatus });
-      await setEntryStatus({ id, status: undoStatus });
-    });
+    sendStatus(toast.id, toast.undoStatus);
   }
 
   return (
     <div>
-      <header className="mb-4 flex items-center justify-between">
-        <Link href={`/mes/${addMonths(view.month, -1)}`} className="btn-ghost h-11 w-11 p-0" aria-label="Mês anterior">
+      <header className="mb-3 flex items-center pr-12 lg:mb-5">
+        <h1 className="mr-auto -ml-2 min-w-0">
+          <button
+            onClick={() => setPicking(true)}
+            aria-haspopup="dialog"
+            className="flex h-11 items-center gap-1 rounded-full px-2 text-xl font-semibold tracking-tight whitespace-nowrap max-[359px]:text-lg hover:bg-surface"
+          >
+            {MONTH_NAMES[month - 1]}
+            <span className="font-normal text-ink-3">{year}</span>
+            <IconChevronDown width={18} height={18} className="text-ink-3 max-[359px]:hidden" />
+          </button>
+        </h1>
+        <Link href={`/mes/${addMonths(view.month, -1)}`} className="btn-icon" aria-label="Mês anterior">
           <IconChevronLeft />
         </Link>
-        <div className="text-center">
-          <h1 className="text-lg font-semibold">{monthLabel(view.month)}</h1>
-          {!isCurrentMonth ? (
-            <Link href={`/mes/${currentMonth}`} className="text-xs font-medium text-brand">
-              Ir para o mês atual
-            </Link>
-          ) : null}
-        </div>
-        <Link href={`/mes/${addMonths(view.month, 1)}`} className="btn-ghost h-11 w-11 p-0" aria-label="Próximo mês">
+        <Link href={`/mes/${addMonths(view.month, 1)}`} className="btn-icon" aria-label="Próximo mês">
           <IconChevronRight />
         </Link>
       </header>
 
-      <section className="card mb-3 p-4">
-        <p className="text-xs font-medium uppercase tracking-wide text-ink-3">Saldo do mês</p>
-        <p className={`tabular mt-1 text-3xl font-semibold ${s.balance < 0 ? "text-negative" : "text-ink-1"}`}>
-          {formatBRL(s.balance)}
-        </p>
-        <div className="mt-4 grid grid-cols-2 gap-3">
-          <div className="rounded-xl bg-positive-soft p-3">
-            <p className="text-xs font-medium text-positive">Receitas</p>
-            <p className="tabular mt-0.5 font-semibold">{formatBRL(s.income)}</p>
-          </div>
-          <div className="rounded-xl bg-negative-soft p-3">
-            <p className="text-xs font-medium text-negative">Despesas</p>
-            <p className="tabular mt-0.5 font-semibold">{formatBRL(s.expense)}</p>
-          </div>
-        </div>
-        <div className="mt-4">
-          <div className="mb-1.5 flex justify-between text-xs text-ink-3">
-            <span>
-              Pago <span className="tabular font-medium text-ink-2">{formatBRL(s.paid)}</span>
-            </span>
-            <span>
-              A pagar <span className="tabular font-medium text-ink-2">{formatBRL(s.expense - s.paid)}</span>
-            </span>
-          </div>
-          <div className="h-2 overflow-hidden rounded-full bg-surface-2" role="presentation">
-            <div
-              className="h-full rounded-full bg-brand transition-all"
-              style={{ width: `${s.expense > 0 ? Math.min(100, (s.paid / s.expense) * 100) : 0}%` }}
-            />
-          </div>
-        </div>
-        <div className="mt-4 flex items-center justify-between border-t border-border pt-3 text-sm">
-          <span className="text-ink-3">Saldo acumulado</span>
-          <span className={`tabular font-semibold ${view.previousBalanceCents + s.balance < 0 ? "text-negative" : ""}`}>
-            {formatBRL(view.previousBalanceCents + s.balance)}
-          </span>
-        </div>
-        {view.opening ? (
-          <p className="mt-1 text-xs text-ink-3">
-            desde {monthShortLabel(view.opening.startMonth)}, com saldo inicial de {formatBRL(view.opening.cents)}
-          </p>
-        ) : null}
-      </section>
+      <div className="lg:grid lg:grid-cols-[22rem_minmax(0,1fr)] lg:items-start lg:gap-6">
+        <div className="lg:sticky lg:top-6">
+          <section className="rounded-3xl bg-hero p-5 text-hero-ink">
+            <h2 className="text-sm text-hero-ink-2">Saldo do mês</h2>
+            <p className={`mt-0.5 text-4xl font-semibold tracking-tight ${s.balanceCents < 0 ? "text-hero-negative" : ""}`}>
+              {formatBRL(s.balanceCents)}
+            </p>
 
-      <div className="mb-3 grid grid-cols-2 rounded-xl bg-surface-2 p-1" role="tablist">
-        {(["EXPENSE", "INCOME"] as const).map((t) => (
-          <button
-            key={t}
-            role="tab"
-            aria-selected={tab === t}
-            onClick={() => setTab(t)}
-            className={`h-10 rounded-lg text-sm font-medium transition ${
-              tab === t ? "bg-surface text-ink-1 shadow-sm" : "text-ink-3"
-            }`}
-          >
-            {t === "EXPENSE" ? "Despesas" : "Receitas"} ({entries.filter((e) => e.type === t).length})
-          </button>
-        ))}
-      </div>
+            <div className="mt-5 h-2 overflow-hidden rounded-full bg-hero-2" aria-hidden>
+              <div className="h-full rounded-full bg-hero-accent transition-[width] duration-500" style={{ width: `${paidPercent}%` }} />
+            </div>
+            <div className="mt-2 flex justify-between gap-3 text-sm">
+              <span className="text-hero-ink-2">{paidPercent}% das despesas pagas</span>
+              {s.toPayCents > 0 ? <span className="tabular text-right font-medium">falta {formatBRL(s.toPayCents)}</span> : null}
+            </div>
 
-      {error ? <p className="mb-3 rounded-lg bg-negative-soft px-3 py-2 text-sm text-negative">{error}</p> : null}
+            <div className="mt-4 border-t border-hero-2 pt-3.5 text-sm">
+              <div className="flex justify-between gap-3">
+                <span className="text-hero-ink-2">Saldo acumulado</span>
+                <span className={`tabular font-semibold ${accumulated < 0 ? "text-hero-negative" : ""}`}>{formatBRL(accumulated)}</span>
+              </div>
+              {view.opening ? (
+                <p className="mt-0.5 text-xs text-hero-ink-2">
+                  desde {monthShortLabel(view.opening.startMonth)}, começando com <span className="whitespace-nowrap">{formatBRL(view.opening.cents)}</span>
+                </p>
+              ) : null}
+            </div>
+          </section>
 
-      {list.length === 0 ? (
-        <p className="card px-4 py-10 text-center text-sm text-ink-3">
-          Nenhuma {tab === "EXPENSE" ? "despesa" : "receita"} neste mês. Toque em + para lançar.
-        </p>
-      ) : (
-        <ul className="card divide-y divide-border overflow-hidden">
-          {list.map((e) => {
-            const done = e.status === "PAID";
-            const overdue =
-              !done && (isPastMonth || (isCurrentMonth && e.dueDay !== null && e.dueDay < today));
-            const dueToday = !done && isCurrentMonth && e.dueDay === today;
-            return (
-              <li key={e.id} className="flex items-center gap-3 px-3 py-3">
+          <div className="mt-3 grid grid-cols-2 gap-3" role="group" aria-label="O que mostrar na lista">
+            {(
+              [
+                ["EXPENSE", "Despesas", s.expenseCents, s.paidCents, "pagos"],
+                ["INCOME", "Receitas", s.incomeCents, s.receivedCents, "recebidos"],
+              ] as const
+            ).map(([type, label, total, done, doneLabel]) => {
+              const active = tab === type;
+              return (
                 <button
-                  onClick={() => changeStatus(e, done ? "PENDING" : "PAID")}
-                  aria-label={done ? `Marcar ${e.description} como pendente` : `Marcar ${e.description} como pago`}
-                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 transition ${
-                    done
-                      ? "border-brand bg-brand text-white"
-                      : e.status === "SCHEDULED"
-                        ? "border-info text-info"
-                        : "border-border text-transparent"
+                  key={type}
+                  onClick={() => setTab(type)}
+                  aria-pressed={active}
+                  className={`min-w-0 rounded-3xl border-2 px-4 py-3 text-left transition-colors ${
+                    active ? "border-brand bg-surface" : "border-transparent bg-surface/60 hover:bg-surface"
                   }`}
                 >
-                  {e.status === "SCHEDULED" && !done ? <IconClock width={18} height={18} /> : <IconCheck width={18} height={18} />}
-                </button>
-                <button onClick={() => setSheet({ entry: e })} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-                  <div className="min-w-0 flex-1">
-                    <p className={`truncate font-medium ${done ? "text-ink-3" : ""}`}>{e.description}</p>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-ink-3">
-                      {e.dueDay ? <span>dia {e.dueDay}</span> : null}
-                      {e.installment ? (
-                        <span className="chip bg-surface-2 text-ink-2">
-                          {e.installment.number}/{e.installment.total}
-                        </span>
-                      ) : null}
-                      {e.recurrenceRuleId ? <span className="chip bg-surface-2 text-ink-2">fixo</span> : null}
-                      {e.paymentMethodName ? <span className="truncate">{e.paymentMethodName}</span> : null}
-                      {overdue ? <span className="chip bg-negative-soft text-negative">vencida</span> : null}
-                      {dueToday ? <span className="chip bg-warning-soft text-warning">vence hoje</span> : null}
-                      {e.status === "SCHEDULED" ? <span className="chip bg-info-soft text-info">agendado</span> : null}
-                    </div>
-                  </div>
-                  <span className={`tabular shrink-0 font-semibold ${done ? "text-ink-3" : ""}`}>
-                    {formatBRL(e.amountCents)}
-                  </span>
-                  <span className="shrink-0 text-ink-3">
-                    <span className="sr-only">Editar</span>
-                    <IconPencil width={16} height={16} />
+                  <span className={`block text-sm font-medium ${active ? "text-brand" : "text-ink-3"}`}>{label}</span>
+                  <span className="tabular mt-0.5 block font-semibold tracking-tight whitespace-nowrap sm:text-lg">{formatBRL(total)}</span>
+                  <span className="tabular block text-xs text-ink-3">
+                    {formatBRL(done)} {doneLabel}
                   </span>
                 </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+              );
+            })}
+          </div>
+        </div>
 
-      <button
-        onClick={() => setSheet({ entry: null })}
-        className="btn-primary fixed right-[max(1rem,calc(50vw-14rem+1rem))] bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-30 h-14 w-14 rounded-full p-0 shadow-lg"
-        aria-label="Novo lançamento"
-      >
-        <IconPlus width={26} height={26} />
-      </button>
+        <div className="mt-6 flex flex-col gap-6 lg:mt-0">
+          {error ? <Message>{error}</Message> : null}
+
+          {groups.length === 0 ? (
+            <Empty>
+              Nenhuma {tab === "EXPENSE" ? "despesa" : "receita"} neste mês. Toque em + para lançar a primeira.
+            </Empty>
+          ) : null}
+
+          {groups.map((g) => (
+            <section key={g.title}>
+              <SectionTitle aside={formatBRL(sum(g.items))}>
+                {g.title} <span className="font-normal text-ink-3">{g.items.length}</span>
+              </SectionTitle>
+              <ul className="card rows overflow-hidden">
+                {g.items.map((e) => (
+                  <EntryRow
+                    key={e.id}
+                    entry={e}
+                    overdue={isOverdue(e)}
+                    dueToday={e.status !== "PAID" && isCurrentMonth && e.dueDay === today}
+                    onToggle={() => toggle(e)}
+                    onEdit={() => setSheet({ entry: e })}
+                  />
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      </div>
 
       {toast ? (
-        <div className="fixed inset-x-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-sm items-center justify-between rounded-xl bg-ink-1 px-4 py-3 text-sm text-bg shadow-lg">
-          <span>{toast.text}</span>
-          <button onClick={undo} className="font-semibold text-brand-soft underline-offset-2 hover:underline">
+        <div
+          role="status"
+          className="fixed inset-x-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-sm items-center justify-between gap-3 rounded-2xl bg-hero py-1.5 pr-2 pl-4 text-sm text-hero-ink shadow-lg lg:bottom-6"
+        >
+          <span className="min-w-0 truncate">{toast.text}</span>
+          <button onClick={undo} className="h-11 shrink-0 rounded-xl px-3 font-semibold text-hero-accent">
             Desfazer
           </button>
         </div>
       ) : null}
 
+      {picking ? <MonthPicker month={view.month} currentMonth={currentMonth} onClose={() => setPicking(false)} /> : null}
       {sheet ? (
         <EntrySheet
           entry={sheet.entry}
@@ -241,5 +240,83 @@ export function MonthScreen({ view, paymentMethods, currentMonth, today }: Props
         />
       ) : null}
     </div>
+  );
+}
+
+function EntryRow({
+  entry: e,
+  overdue,
+  dueToday,
+  onToggle,
+  onEdit,
+}: {
+  entry: EntryView;
+  overdue: boolean;
+  dueToday: boolean;
+  onToggle: () => void;
+  onEdit: () => void;
+}) {
+  const done = e.status === "PAID";
+  const scheduled = e.status === "SCHEDULED";
+  const day = e.dueDay ? `dia ${e.dueDay}` : null;
+  // a situação vem primeiro: se a linha for cortada, o que se perde é o nome da conta
+  const when = overdue
+    ? { text: e.type === "INCOME" ? (day ? `Esperada ${day}` : "Atrasada") : day ? `Venceu ${day}` : "Vencida", color: "text-negative" }
+    : dueToday
+      ? { text: e.type === "INCOME" ? "Entra hoje" : "Vence hoje", color: "text-warning" }
+      : scheduled
+        ? { text: day ? `Agendado, ${day}` : "Agendado", color: "text-info" }
+        : day
+          ? { text: day, color: "" }
+          : null;
+  const details = [e.installment ? `${e.installment.number}/${e.installment.total}` : null, e.paymentMethodName].filter(Boolean);
+
+  return (
+    <li className="flex items-center">
+      <button
+        onClick={onToggle}
+        aria-label={`${e.description}: marcar como ${done ? "pendente" : e.type === "INCOME" ? "recebida" : "paga"}`}
+        className="group flex shrink-0 items-center justify-center self-stretch pr-2 pl-3"
+      >
+        <span
+          className={`flex h-8 w-8 items-center justify-center rounded-full border-2 transition group-active:scale-90 ${
+            done
+              ? "border-brand bg-brand text-on-brand"
+              : scheduled
+                ? "border-info text-info"
+                : overdue
+                  ? "border-negative text-transparent"
+                  : "border-ink-3/50 text-transparent group-hover:border-brand"
+          }`}
+        >
+          {scheduled ? <IconClock width={16} height={16} /> : <IconCheck width={18} height={18} strokeWidth={2.4} />}
+        </span>
+      </button>
+      <button onClick={onEdit} className="flex min-h-16 min-w-0 flex-1 items-center gap-3 py-2.5 pr-4 pl-1 text-left max-[359px]:gap-1.5 max-[359px]:pr-2">
+        <span className="min-w-0 flex-1">
+          <span className={`block truncate font-medium ${done ? "text-ink-3" : ""}`}>{e.description}</span>
+          <span className="flex items-center gap-1 text-sm text-ink-3">
+            {e.recurrenceRuleId ? (
+              <>
+                <IconRepeat width={13} height={13} className="shrink-0" />
+                <span className="sr-only">Fixo, </span>
+              </>
+            ) : null}
+            <span className="truncate">
+              {when ? <span className={when.color ? `font-medium ${when.color}` : ""}>{when.text}</span> : null}
+              {when && details.length > 0 ? " · " : ""}
+              {details.join(" · ")}
+            </span>
+          </span>
+        </span>
+        <span className={`tabular shrink-0 font-semibold tracking-tight ${done ? "text-ink-3" : e.type === "INCOME" ? "text-positive" : ""}`}>
+          {formatBRL(e.amountCents)}
+        </span>
+        <span className="shrink-0 text-ink-3">
+          <span className="sr-only">Editar</span>
+          <IconPencil width={16} height={16} className="max-[359px]:hidden" />
+        </span>
+      </button>
+    </li>
   );
 }

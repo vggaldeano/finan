@@ -44,11 +44,11 @@ export function NotificationBell({ data }: { data: { unread: number } }) {
       href="/avisos"
       aria-label={unread > 0 ? `Notificações: ${unread} não lidas` : "Notificações"}
       aria-current={pathname === "/avisos" ? "page" : undefined}
-      className={`btn-ghost relative h-11 w-11 p-0 ${pathname === "/avisos" ? "text-brand" : ""}`}
+      className={`btn-icon relative ${pathname === "/avisos" ? "bg-brand-soft text-brand" : ""}`}
     >
       <IconBell />
       {unread > 0 ? (
-        <span className="tabular absolute top-1 right-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-negative px-1 text-[11px] font-semibold text-white">
+        <span className="tabular absolute top-1 right-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-negative px-1 text-[11px] font-semibold text-on-negative">
           {unread > 99 ? "99+" : unread}
         </span>
       ) : null}

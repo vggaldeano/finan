@@ -1,88 +1,102 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { IconWallet } from "@/components/icons";
+import { Sheet } from "@/components/sheet";
+import { Field, Segmented } from "@/components/ui";
 import type { OpeningBalance } from "@/lib/balance";
 import { formatBRL } from "@/lib/money";
-import { monthLabel, type MonthKey } from "@/lib/month";
+import { monthShortLabel, type MonthKey } from "@/lib/month";
 import { saveOpeningBalance } from "./actions";
+import { SettingRow } from "./setting-row";
 
-export function OpeningBalanceForm({ opening, currentMonth }: { opening: OpeningBalance | null; currentMonth: MonthKey }) {
+type Props = { opening: OpeningBalance | null; currentMonth: MonthKey };
+
+export function OpeningBalanceSetting(props: Props) {
+  const [open, setOpen] = useState(false);
+  const { opening } = props;
+  return (
+    <div className="card">
+      <SettingRow
+        icon={<IconWallet width={20} height={20} />}
+        title="Saldo acumulado"
+        hint={
+          opening ? (
+            <>
+              Desde {monthShortLabel(opening.startMonth)}, começando com <span className="whitespace-nowrap">{formatBRL(opening.cents)}</span>
+            </>
+          ) : (
+            "Soma todo o histórico"
+          )
+        }
+        onClick={() => setOpen(true)}
+      />
+      {open ? <OpeningBalanceSheet {...props} onClose={() => setOpen(false)} /> : null}
+    </div>
+  );
+}
+
+function OpeningBalanceSheet({ opening, currentMonth, onClose }: Props & { onClose: () => void }) {
   const [month, setMonth] = useState(opening?.startMonth ?? currentMonth);
   const [amount, setAmount] = useState(opening ? (Math.abs(opening.cents) / 100).toFixed(2).replace(".", ",") : "");
-  const [negative, setNegative] = useState((opening?.cents ?? 0) < 0);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [sign, setSign] = useState<"+" | "-">((opening?.cents ?? 0) < 0 ? "-" : "+");
+  const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   function save(input: { month: string; amount: string; negative: boolean } | null) {
-    setMsg(null);
+    setError(null);
     startTransition(async () => {
       const r = await saveOpeningBalance(input);
-      setMsg(r.ok ? { ok: true, text: input ? "Saldo inicial salvo." : "O saldo voltou a somar todo o histórico." } : { ok: false, text: r.error });
+      if (r.ok) onClose();
+      else setError(r.error);
     });
   }
 
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        save({ month, amount, negative });
-      }}
-      className="card flex flex-col gap-3 p-4"
-    >
-      <p className="text-sm text-ink-2">
-        {opening ? (
-          <>
-            Recomeça em {monthLabel(opening.startMonth)} com{" "}
-            <span className="whitespace-nowrap">{formatBRL(opening.cents)}</span>.
-          </>
-        ) : (
-          "Hoje soma todo o histórico. Para recomeçar, escolha o mês e o saldo inicial."
-        )}
-      </p>
-      <label className="flex flex-col gap-1">
-        <span className="text-sm font-medium text-ink-2">A partir de</span>
-        <input type="month" className="field" value={month} onChange={(e) => setMonth(e.target.value)} placeholder="AAAA-MM" required />
-      </label>
-      <label className="flex flex-col gap-1">
-        <span className="text-sm font-medium text-ink-2">Saldo inicial (R$)</span>
-        <input
-          className="field tabular"
-          inputMode="decimal"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value.replace(/[^\d,.]/g, ""))}
-          placeholder="0,00"
-        />
-      </label>
-      <div className="grid grid-cols-2 gap-2">
-        {[
-          { label: "Positivo", value: false },
-          { label: "Negativo", value: true },
-        ].map((o) => (
-          <button
-            type="button"
-            key={o.label}
-            onClick={() => setNegative(o.value)}
-            aria-pressed={negative === o.value}
-            className={`h-10 rounded-xl border text-sm font-medium ${
-              negative === o.value ? "border-brand bg-brand-soft text-brand" : "border-border text-ink-2"
-            }`}
-          >
-            {o.label}
-          </button>
-        ))}
-      </div>
-      <p className="text-xs text-ink-3">
-        É o saldo no começo do mês, antes dos lançamentos dele. Vale para toda a família, e nenhum lançamento é apagado.
-      </p>
-      {msg ? <p role="status" className={`text-sm ${msg.ok ? "text-positive" : "text-negative"}`}>{msg.text}</p> : null}
-      <button type="submit" disabled={pending} className="btn-primary h-11">
-        Salvar
-      </button>
-      {opening ? (
-        <button type="button" disabled={pending} onClick={() => save(null)} className="btn-secondary h-11">
-          Voltar a somar todo o histórico
+    <Sheet
+      title="Saldo acumulado"
+      onClose={onClose}
+      onSubmit={() => save({ month, amount, negative: sign === "-" })}
+      error={error}
+      footer={
+        <button type="submit" disabled={pending} className="btn-primary flex-1">
+          {pending ? "Salvando…" : "Salvar"}
         </button>
-      ) : null}
-    </form>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <p className="text-sm text-ink-3">
+          Escolha o mês em que a conta recomeça e o saldo que havia antes dos lançamentos dele. Vale para toda a família, e nenhum
+          lançamento é apagado.
+        </p>
+        <Field label="A partir de">
+          <input type="month" className="field" value={month} onChange={(e) => setMonth(e.target.value)} placeholder="AAAA-MM" required />
+        </Field>
+        <Field label="Saldo inicial (R$)">
+          <input
+            className="field tabular"
+            inputMode="decimal"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value.replace(/[^\d,.]/g, ""))}
+            placeholder="0,00"
+            autoComplete="off"
+          />
+        </Field>
+        <Segmented
+          label="O saldo inicial era"
+          value={sign}
+          onChange={setSign}
+          options={[
+            ["+", "Positivo"],
+            ["-", "Negativo"],
+          ]}
+        />
+        {opening ? (
+          <button type="button" disabled={pending} onClick={() => save(null)} className="h-11 font-medium text-brand">
+            Voltar a somar todo o histórico
+          </button>
+        ) : null}
+      </div>
+    </Sheet>
   );
 }

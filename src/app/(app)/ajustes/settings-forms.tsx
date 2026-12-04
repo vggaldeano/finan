@@ -1,52 +1,51 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { IconBank, IconCard, IconCash, IconLock, IconPix, IconPlus, IconWallet } from "@/components/icons";
+import { Sheet } from "@/components/sheet";
+import { Field } from "@/components/ui";
 import { changePasswordAction, logoutOtherDevices, savePaymentMethod } from "./actions";
+import { SettingRow } from "./setting-row";
 
 type MethodType = "CARTAO" | "CONTA" | "PIX" | "DINHEIRO" | "OUTRO";
 type Method = { id: string; name: string; type: MethodType; active: boolean };
 
-const TYPE_LABEL: Record<MethodType, string> = {
-  CARTAO: "Cartão",
-  CONTA: "Conta",
-  PIX: "Pix",
-  DINHEIRO: "Dinheiro",
-  OUTRO: "Outro",
+const TYPES: Record<MethodType, { label: string; icon: typeof IconCard }> = {
+  CARTAO: { label: "Cartão", icon: IconCard },
+  CONTA: { label: "Conta", icon: IconBank },
+  PIX: { label: "Pix", icon: IconPix },
+  DINHEIRO: { label: "Dinheiro", icon: IconCash },
+  OUTRO: { label: "Outro", icon: IconWallet },
 };
 
 export function PaymentMethods({ methods }: { methods: Method[] }) {
-  const [editing, setEditing] = useState<string | "new" | null>(null);
+  const [editing, setEditing] = useState<Method | "new" | null>(null);
   return (
-    <div className="card divide-y divide-border">
-      {methods.map((m) =>
-        editing === m.id ? (
-          <MethodEditor key={m.id} method={m} onDone={() => setEditing(null)} />
-        ) : (
-          <button
+    <div className="card rows overflow-hidden">
+      {methods.map((m) => {
+        const { label, icon: Icon } = TYPES[m.type];
+        return (
+          <SettingRow
             key={m.id}
-            onClick={() => setEditing(m.id)}
-            className={`flex w-full items-center justify-between px-4 py-3 text-left ${m.active ? "" : "opacity-50"}`}
-          >
-            <span className="font-medium">{m.name}</span>
-            <span className="text-xs text-ink-3">
-              {TYPE_LABEL[m.type]}
-              {m.active ? "" : " · inativo"}
-            </span>
-          </button>
-        ),
-      )}
-      {editing === "new" ? (
-        <MethodEditor onDone={() => setEditing(null)} />
-      ) : (
-        <button onClick={() => setEditing("new")} className="w-full px-4 py-3 text-left text-sm font-medium text-brand">
-          + Adicionar conta ou cartão
-        </button>
-      )}
+            icon={<Icon width={20} height={20} />}
+            title={m.name}
+            hint={m.active ? label : `${label}, inativo`}
+            onClick={() => setEditing(m)}
+          />
+        );
+      })}
+      <button onClick={() => setEditing("new")} aria-haspopup="dialog" className="row font-semibold text-brand">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-soft">
+          <IconPlus width={20} height={20} />
+        </span>
+        Adicionar conta ou cartão
+      </button>
+      {editing ? <MethodSheet method={editing === "new" ? undefined : editing} onClose={() => setEditing(null)} /> : null}
     </div>
   );
 }
 
-function MethodEditor({ method, onDone }: { method?: Method; onDone: () => void }) {
+function MethodSheet({ method, onClose }: { method?: Method; onClose: () => void }) {
   const [name, setName] = useState(method?.name ?? "");
   const [type, setType] = useState<MethodType>(method?.type ?? "CARTAO");
   const [active, setActive] = useState(method?.active ?? true);
@@ -54,93 +53,174 @@ function MethodEditor({ method, onDone }: { method?: Method; onDone: () => void 
   const [pending, startTransition] = useTransition();
 
   function save() {
+    setError(null);
     startTransition(async () => {
       const r = await savePaymentMethod({ id: method?.id, name, type, active });
-      if (r.ok) onDone();
+      if (r.ok) onClose();
       else setError(r.error);
     });
   }
 
   return (
-    <div className="flex flex-col gap-3 bg-surface-2 px-4 py-4">
-      <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Nubank" aria-label="Nome" autoFocus />
-      <select className="field" value={type} onChange={(e) => setType(e.target.value as MethodType)} aria-label="Tipo">
-        {Object.entries(TYPE_LABEL).map(([k, v]) => (
-          <option key={k} value={k}>
-            {v}
-          </option>
-        ))}
-      </select>
-      {method ? (
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} className="h-5 w-5 accent-[var(--brand)]" />
-          Ativo (aparece na hora de lançar)
-        </label>
-      ) : null}
-      {error ? <p className="text-sm text-negative">{error}</p> : null}
-      <div className="flex gap-2">
-        <button onClick={onDone} className="btn-secondary h-11 flex-1">
-          Cancelar
+    <Sheet
+      title={method ? "Editar conta ou cartão" : "Nova conta ou cartão"}
+      onClose={onClose}
+      onSubmit={save}
+      error={error}
+      footer={
+        <button type="submit" disabled={pending} className="btn-primary flex-1">
+          {pending ? "Salvando…" : "Salvar"}
         </button>
-        <button onClick={save} disabled={pending} className="btn-primary h-11 flex-1">
-          Salvar
-        </button>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <Field label="Nome">
+          <input
+            className="field"
+            data-autofocus={method ? undefined : true}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Ex.: Nubank"
+            maxLength={60}
+            autoComplete="off"
+            required
+          />
+        </Field>
+        <Field label="Tipo">
+          <select className="field" value={type} onChange={(e) => setType(e.target.value as MethodType)}>
+            {Object.entries(TYPES).map(([k, v]) => (
+              <option key={k} value={k}>
+                {v.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        {method ? (
+          <label className="flex min-h-12 items-center justify-between gap-3">
+            <span>
+              <span className="block font-medium">Ativo</span>
+              <span className="block text-sm text-ink-3">Aparece na hora de lançar</span>
+            </span>
+            <input type="checkbox" role="switch" checked={active} onChange={(e) => setActive(e.target.checked)} className="switch" />
+          </label>
+        ) : null}
       </div>
+    </Sheet>
+  );
+}
+
+export function PasswordSetting() {
+  const [open, setOpen] = useState(false);
+  const [changed, setChanged] = useState(false);
+  return (
+    <div>
+      <SettingRow
+        icon={<IconLock width={20} height={20} />}
+        title="Trocar senha"
+        hint={
+          <span role="status" className={changed ? "text-positive" : ""}>
+            {changed ? "Senha alterada. Os outros aparelhos foram desconectados." : "Desconecta os outros aparelhos"}
+          </span>
+        }
+        onClick={() => setOpen(true)}
+      />
+      {open ? (
+        <PasswordSheet
+          onClose={() => setOpen(false)}
+          onChanged={() => {
+            setChanged(true);
+            setOpen(false);
+          }}
+        />
+      ) : null}
     </div>
   );
 }
 
-export function PasswordForm() {
+function PasswordSheet({ onClose, onChanged }: { onClose: () => void; onChanged: () => void }) {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
-  function submit(e: React.FormEvent) {
-    e.preventDefault();
+  function submit() {
+    setError(null);
     startTransition(async () => {
       const r = await changePasswordAction({ current, next, confirm });
-      if (r.ok) {
-        setCurrent("");
-        setNext("");
-        setConfirm("");
-        setMsg({ ok: true, text: "Senha alterada. Os outros aparelhos foram desconectados." });
-      } else setMsg({ ok: false, text: r.error });
+      if (r.ok) onChanged();
+      else setError(r.error);
     });
   }
 
   return (
-    <form onSubmit={submit} className="card flex flex-col gap-3 p-4">
-      {/* campo oculto ajuda gerenciadores de senha */}
-      <input type="text" name="username" autoComplete="username" hidden readOnly />
-      <input className="field" type="password" autoComplete="current-password" placeholder="Senha atual" value={current} onChange={(e) => setCurrent(e.target.value)} required />
-      <input className="field" type="password" autoComplete="new-password" placeholder="Nova senha (mín. 12 caracteres)" value={next} onChange={(e) => setNext(e.target.value)} required minLength={12} />
-      <input className="field" type="password" autoComplete="new-password" placeholder="Repita a nova senha" value={confirm} onChange={(e) => setConfirm(e.target.value)} required />
-      {msg ? <p className={`text-sm ${msg.ok ? "text-positive" : "text-negative"}`}>{msg.text}</p> : null}
-      <button type="submit" disabled={pending} className="btn-primary h-11">
-        Trocar senha
-      </button>
-    </form>
+    <Sheet
+      title="Trocar senha"
+      onClose={onClose}
+      onSubmit={submit}
+      error={error}
+      footer={
+        <button type="submit" disabled={pending} className="btn-primary flex-1">
+          {pending ? "Salvando…" : "Trocar senha"}
+        </button>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        {/* campo oculto ajuda gerenciadores de senha */}
+        <input type="text" name="username" autoComplete="username" hidden readOnly />
+        <Field label="Senha atual">
+          <input
+            className="field"
+            data-autofocus
+            type="password"
+            autoComplete="current-password"
+            value={current}
+            onChange={(e) => setCurrent(e.target.value)}
+            required
+          />
+        </Field>
+        <Field label="Nova senha (mínimo de 12 caracteres)">
+          <input
+            className="field"
+            type="password"
+            autoComplete="new-password"
+            value={next}
+            onChange={(e) => setNext(e.target.value)}
+            required
+            minLength={12}
+          />
+        </Field>
+        <Field label="Repita a nova senha">
+          <input
+            className="field"
+            type="password"
+            autoComplete="new-password"
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+            required
+          />
+        </Field>
+      </div>
+    </Sheet>
   );
 }
 
-export function SessionsCard({ sessions }: { sessions: { id: string; label: string; when: string; current: boolean }[] }) {
+export function SessionsList({ sessions }: { sessions: { id: string; label: string; when: string; current: boolean }[] }) {
   const [pending, startTransition] = useTransition();
   const [done, setDone] = useState(false);
   const others = sessions.filter((s) => !s.current).length;
   return (
-    <div className="card divide-y divide-border">
-      {sessions.map((s) => (
-        <div key={s.id} className="flex justify-between px-4 py-3 text-sm">
-          <span>
-            {s.label}
-            {s.current ? <span className="chip ml-2 bg-brand-soft text-brand">este</span> : null}
-          </span>
-          <span className="text-ink-3">{s.when}</span>
-        </div>
-      ))}
-      <div className="px-4 py-3">
+    <div className="px-4 py-3.5">
+      <h3 className="font-medium">Aparelhos conectados</h3>
+      <ul className="mt-2 flex flex-col gap-2 text-sm">
+        {sessions.map((s) => (
+          <li key={s.id} className="flex justify-between gap-3">
+            <span className="min-w-0 truncate">{s.label}</span>
+            <span className="tabular shrink-0 text-ink-3">{s.current ? "este aparelho" : s.when}</span>
+          </li>
+        ))}
+      </ul>
+      {others > 0 || done ? (
         <button
           disabled={pending || others === 0}
           onClick={() =>
@@ -149,11 +229,11 @@ export function SessionsCard({ sessions }: { sessions: { id: string; label: stri
               setDone(true);
             })
           }
-          className="text-sm font-medium text-negative disabled:text-ink-3"
+          className="mt-2 -mb-2 h-11 text-sm font-semibold text-negative disabled:text-ink-3"
         >
-          {done ? "Outros aparelhos desconectados" : `Sair de todos os outros aparelhos (${others})`}
+          {done ? "Outros aparelhos desconectados" : `Sair dos outros aparelhos (${others})`}
         </button>
-      </div>
+      ) : null}
     </div>
   );
 }
