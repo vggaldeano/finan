@@ -57,6 +57,27 @@ export async function savePaymentMethod(raw: unknown): Promise<ActionResult> {
   return { ok: true };
 }
 
+const DeleteMethodInput = z.object({ id: z.string().max(40) });
+
+/** Os lançamentos, fixos e parcelamentos continuam; o banco só tira deles a conta/cartão (onDelete: SetNull). */
+export async function deletePaymentMethod(raw: unknown): Promise<ActionResult> {
+  const user = await requireUser();
+  const parsed = DeleteMethodInput.safeParse(raw);
+  if (!parsed.success) return { ok: false, error: "Dados inválidos" };
+  const own = await db.paymentMethod.findFirst({ where: { id: parsed.data.id, householdId: user.householdId } });
+  if (!own) return { ok: false, error: "Conta/cartão não encontrado" };
+  await db.$transaction(async (tx) => {
+    // deleteMany: se a outra pessoa excluiu no mesmo instante, não há erro nem aviso repetido
+    const { count } = await tx.paymentMethod.deleteMany({ where: { id: own.id, householdId: user.householdId } });
+    if (count === 0) return;
+    await notifyChange(tx, user, {
+      text: { title: `${user.name} excluiu a conta/cartão ${own.name}`, detail: null },
+    });
+  });
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
 const OpeningInput = z
   .object({
     month: z.string().refine(isMonthKey, "Escolha o mês"),

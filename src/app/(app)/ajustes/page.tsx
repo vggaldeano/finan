@@ -21,8 +21,13 @@ function describeAgent(ua: string | null): string {
 
 export default async function SettingsPage() {
   const user = await requireUser();
-  const [methods, sessions, members, opening, push] = await Promise.all([
+  const [methods, usage, sessions, members, opening, push] = await Promise.all([
     getPaymentMethods(user.householdId, true),
+    db.transaction.groupBy({
+      by: ["paymentMethodId"],
+      where: { householdId: user.householdId, paymentMethodId: { not: null } },
+      _count: { _all: true },
+    }),
     db.session.findMany({ where: { userId: user.id }, orderBy: { lastSeenAt: "desc" } }),
     db.householdMember.findMany({
       where: { householdId: user.householdId },
@@ -36,6 +41,7 @@ export default async function SettingsPage() {
       select: { notifyDue: true, notifyChanges: true },
     }),
   ]);
+  const entriesOf = new Map(usage.map((u) => [u.paymentMethodId, u._count._all]));
   const fmt = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" });
 
   return (
@@ -46,7 +52,7 @@ export default async function SettingsPage() {
         <div className="flex min-w-0 flex-col gap-6">
           <section>
             <SectionTitle>Contas e cartões</SectionTitle>
-            <PaymentMethods methods={methods} />
+            <PaymentMethods methods={methods.map((m) => ({ ...m, entries: entriesOf.get(m.id) ?? 0 }))} />
           </section>
 
           <section>

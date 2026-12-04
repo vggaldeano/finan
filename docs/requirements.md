@@ -3,6 +3,7 @@ Referência: planilha "Orçamento Familiar v2" (um bloco por mês com receitas, 
 
 1. **Acesso** — cada pessoa da família tem usuário e senha; todos compartilham o mesmo orçamento.
    Não há cadastro pela tela. Troca de senha e "sair dos outros aparelhos" em Ajustes.
+   Contas e cartões também ficam em Ajustes: desativar mantém o histórico; excluir deixa os lançamentos sem conta/cartão.
 2. **Mês** — navegação ◀ ▶ ou toque no nome do mês para ir direto a qualquer um; resumo com receitas, despesas, saldo do mês, pago × a pagar, linha do mês (uma coluna por dia: vazada = em aberto, cheia = paga; acompanha despesas ou receitas) e saldo acumulado
    (equivale ao "Saldo Anterior" da planilha; em Ajustes dá para recomeçá-lo em um mês, com saldo inicial); lista separada em vencidas, a pagar e
    pagas, com o total de cada grupo e destaque para "vence hoje"; tocar no círculo marca como pago (com desfazer); tocar no item abre a edição.

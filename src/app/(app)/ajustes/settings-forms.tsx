@@ -1,14 +1,16 @@
 "use client";
 
+import { unstable_rethrow } from "next/navigation";
 import { useState, useTransition } from "react";
 import { IconBank, IconCard, IconCash, IconLock, IconPix, IconPlus, IconWallet } from "@/components/icons";
 import { Sheet } from "@/components/sheet";
 import { Field } from "@/components/ui";
-import { changePasswordAction, logoutOtherDevices, savePaymentMethod } from "./actions";
+import { changePasswordAction, deletePaymentMethod, logoutOtherDevices, savePaymentMethod } from "./actions";
 import { SettingRow } from "./setting-row";
 
 type MethodType = "CARTAO" | "CONTA" | "PIX" | "DINHEIRO" | "OUTRO";
-type Method = { id: string; name: string; type: MethodType; active: boolean };
+/** `entries`: quantos lançamentos usam esta conta/cartão. */
+type Method = { id: string; name: string; type: MethodType; active: boolean; entries: number };
 
 const TYPES: Record<MethodType, { label: string; icon: typeof IconCard }> = {
   CARTAO: { label: "Cartão", icon: IconCard },
@@ -49,6 +51,7 @@ function MethodSheet({ method, onClose }: { method?: Method; onClose: () => void
   const [name, setName] = useState(method?.name ?? "");
   const [type, setType] = useState<MethodType>(method?.type ?? "CARTAO");
   const [active, setActive] = useState(method?.active ?? true);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -59,6 +62,65 @@ function MethodSheet({ method, onClose }: { method?: Method; onClose: () => void
       if (r.ok) onClose();
       else setError(r.error);
     });
+  }
+
+  function remove() {
+    if (!method) return;
+    setError(null);
+    startTransition(async () => {
+      try {
+        const r = await deletePaymentMethod({ id: method.id });
+        if (r.ok) onClose();
+        else setError(r.error);
+      } catch (err) {
+        unstable_rethrow(err);
+        setError("Não foi possível excluir. Verifique a conexão e tente de novo.");
+      }
+    });
+  }
+
+  if (method && confirmDelete) {
+    return (
+      <Sheet
+        title={`Excluir ${method.name}?`}
+        onClose={onClose}
+        error={error}
+        footer={
+          <>
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => {
+                setError(null);
+                setConfirmDelete(false);
+              }}
+              className="btn-secondary flex-1"
+            >
+              Cancelar
+            </button>
+            <button type="button" disabled={pending} onClick={remove} className="btn-danger flex-1">
+              {pending ? "Excluindo…" : "Excluir"}
+            </button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-3 text-ink-2">
+          {method.entries > 0 ? (
+            <>
+              <p>
+                {method.entries === 1
+                  ? "1 lançamento usa esta conta ou cartão. Ele continua no orçamento, com o mesmo valor, mas fica sem conta."
+                  : `${method.entries.toLocaleString("pt-BR")} lançamentos usam esta conta ou cartão. Eles continuam no orçamento, com os mesmos valores, mas ficam sem conta.`}
+              </p>
+              {method.active ? <p>Para manter o histórico, cancele e desligue “Ativo”: ela só deixa de aparecer na hora de lançar.</p> : null}
+            </>
+          ) : (
+            <p>Nenhum lançamento usa esta conta ou cartão.</p>
+          )}
+          <p>Não dá para desfazer.</p>
+        </div>
+      </Sheet>
+    );
   }
 
   return (
@@ -103,6 +165,11 @@ function MethodSheet({ method, onClose }: { method?: Method; onClose: () => void
             </span>
             <input type="checkbox" role="switch" checked={active} onChange={(e) => setActive(e.target.checked)} className="switch" />
           </label>
+        ) : null}
+        {method ? (
+          <button type="button" onClick={() => setConfirmDelete(true)} disabled={pending} className="h-11 font-medium text-negative">
+            Excluir conta ou cartão
+          </button>
         ) : null}
       </div>
     </Sheet>
