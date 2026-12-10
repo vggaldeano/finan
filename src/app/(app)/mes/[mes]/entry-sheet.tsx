@@ -6,7 +6,7 @@ import { Sheet } from "@/components/sheet";
 import { Field, Segmented } from "@/components/ui";
 import type { EntryView, TxStatus, TxType } from "@/lib/finance";
 import { formatBRL, toCents } from "@/lib/money";
-import { monthLabel, type MonthKey } from "@/lib/month";
+import { addMonths, monthLabel, type MonthKey } from "@/lib/month";
 import { createEntry, deleteEntry, updateEntry, type ActionResult } from "../../entry-actions";
 
 export type PaymentOption = { id: string; name: string };
@@ -33,6 +33,11 @@ function totalOf(amount: string, installments: string): string | null {
   }
 }
 
+/** Meses oferecidos no lançamento: dois antes e doze depois do mês aberto. */
+function monthOptions(month: MonthKey): MonthKey[] {
+  return Array.from({ length: 15 }, (_, i) => addMonths(month, i - 2));
+}
+
 export function EntrySheet({ entry, defaultType, month, paymentMethods, onClose }: Props) {
   const editing = entry !== null;
   const [type, setType] = useState<TxType>(entry?.type ?? defaultType);
@@ -41,6 +46,7 @@ export function EntrySheet({ entry, defaultType, month, paymentMethods, onClose 
   const [dueDay, setDueDay] = useState(entry?.dueDay ? String(entry.dueDay) : "");
   const [paymentMethodId, setPaymentMethodId] = useState(entry?.paymentMethodId ?? "");
   const [status, setStatus] = useState<TxStatus>(entry?.status ?? "PENDING");
+  const [entryMonth, setEntryMonth] = useState<MonthKey>(month);
   const [notes, setNotes] = useState(entry?.notes ?? "");
   const [mode, setMode] = useState<"single" | "installments" | "recurring">("single");
   const [installments, setInstallments] = useState("2");
@@ -81,7 +87,7 @@ export function EntrySheet({ entry, defaultType, month, paymentMethods, onClose 
         ? updateEntry({ ...common, id: entry.id, scope })
         : createEntry({
             ...common,
-            month,
+            month: entryMonth,
             mode,
             installments: mode === "installments" ? Number(installments) : undefined,
             recurrenceEnd: mode === "recurring" && recurrenceEnd ? recurrenceEnd : null,
@@ -112,7 +118,7 @@ export function EntrySheet({ entry, defaultType, month, paymentMethods, onClose 
               Cancelar
             </button>
             <button type="button" disabled={pending} onClick={remove} className="btn-danger flex-1">
-              {series && scope === "future" ? "Excluir este e próximos" : "Excluir"}
+              {scope === "future" ? "Excluir este e próximos" : "Excluir"}
             </button>
           </>
         ) : (
@@ -153,19 +159,20 @@ export function EntrySheet({ entry, defaultType, month, paymentMethods, onClose 
           </span>
         </label>
 
-        <div className="grid grid-cols-[1fr_5.5rem] gap-3">
-          <Field label="Descrição">
-            <input
-              className="field"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              maxLength={120}
-              required
-              autoComplete="off"
-              enterKeyHint="done"
-              placeholder={type === "EXPENSE" ? "Ex.: Energia" : "Ex.: Salário"}
-            />
-          </Field>
+        <Field label="Descrição">
+          <input
+            className="field"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            maxLength={120}
+            required
+            autoComplete="off"
+            enterKeyHint="done"
+            placeholder={type === "EXPENSE" ? "Ex.: Energia" : "Ex.: Salário"}
+          />
+        </Field>
+
+        <div className="grid grid-cols-[5.5rem_1fr] gap-3">
           <Field label={type === "EXPENSE" ? "Vence dia" : "Entra dia"}>
             <input
               className="field tabular text-center"
@@ -175,6 +182,20 @@ export function EntrySheet({ entry, defaultType, month, paymentMethods, onClose 
               autoComplete="off"
               placeholder="—"
             />
+          </Field>
+          <Field label="Mês">
+            <select
+              className="field"
+              value={entryMonth}
+              onChange={(e) => setEntryMonth(e.target.value)}
+              disabled={editing}
+            >
+              {monthOptions(month).map((m) => (
+                <option key={m} value={m}>
+                  {monthLabel(m)}
+                </option>
+              ))}
+            </select>
           </Field>
         </div>
 
@@ -206,7 +227,7 @@ export function EntrySheet({ entry, defaultType, month, paymentMethods, onClose 
             {mode === "installments" ? (
               <label className="flex items-center justify-between gap-3">
                 <span className="text-sm text-ink-2">
-                  Número de parcelas, a partir de {monthLabel(month)}
+                  Número de parcelas, a partir de {monthLabel(entryMonth)}
                   {installmentTotal ? <span className="tabular block text-ink-3">Total de {installmentTotal}</span> : null}
                 </span>
                 <input
@@ -219,7 +240,7 @@ export function EntrySheet({ entry, defaultType, month, paymentMethods, onClose 
             ) : null}
             {mode === "recurring" ? (
               <Field label="Até quando (vazio = sem fim)">
-                <input type="month" className="field" value={recurrenceEnd} min={month} onChange={(e) => setRecurrenceEnd(e.target.value)} />
+                <input type="month" className="field" value={recurrenceEnd} min={entryMonth} onChange={(e) => setRecurrenceEnd(e.target.value)} />
               </Field>
             ) : null}
           </div>
@@ -229,16 +250,29 @@ export function EntrySheet({ entry, defaultType, month, paymentMethods, onClose 
           <input className="field" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} autoComplete="off" placeholder="Opcional" />
         </Field>
 
-        {editing && series ? (
-          <Segmented
-            label={`${series === "recurring" ? "Lançamento fixo" : `Parcela ${entry.installment?.number} de ${entry.installment?.total}`}: aplicar a`}
-            value={scope}
-            onChange={setScope}
-            options={[
-              ["this", series === "recurring" ? "Só este" : "Só esta"],
-              ["future", series === "recurring" ? "Este e os próximos" : "Esta e as próximas"],
-            ]}
-          />
+        {editing ? (
+          <div className="flex flex-col gap-1.5">
+            <Segmented
+              label={
+                series === "recurring"
+                  ? "Lançamento fixo: aplicar a"
+                  : series === "installments"
+                    ? `Parcela ${entry.installment?.number} de ${entry.installment?.total}: aplicar a`
+                    : "Aplicar a"
+              }
+              value={scope}
+              onChange={setScope}
+              options={[
+                ["this", series === "installments" ? "Só esta" : "Só este"],
+                ["future", series === "installments" ? "Esta e as próximas" : "Este e os próximos"],
+              ]}
+            />
+            {scope === "future" && !series ? (
+              <p className="text-xs text-ink-3">
+                Vale para os lançamentos com a mesma descrição nos meses seguintes, exceto os já pagos. Os meses anteriores não mudam.
+              </p>
+            ) : null}
+          </div>
         ) : null}
 
         {editing && !confirmDelete ? (

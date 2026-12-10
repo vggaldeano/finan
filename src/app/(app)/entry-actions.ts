@@ -190,6 +190,28 @@ async function ownedTransaction(householdId: string, id: string) {
   return t;
 }
 
+/**
+ * Lançamentos avulsos "iguais" a `t` nos meses seguintes: mesmo tipo e descrição, sem parcela nem fixo,
+ * ainda não pagos. É o que "este e os próximos" alcança quando o lançamento não faz parte de uma série.
+ */
+function followingTwins(t: { householdId: string; type: "INCOME" | "EXPENSE"; description: string; month: Date }) {
+  return {
+    householdId: t.householdId,
+    type: t.type,
+    description: t.description,
+    recurrenceRuleId: null,
+    installmentPlanId: null,
+    month: { gt: t.month },
+    status: { not: "PAID" as const },
+  };
+}
+
+/** Se "este e os próximos" alcança algum outro mês. */
+async function reachesNext(t: Parameters<typeof followingTwins>[0] & { recurrenceRuleId: string | null; installmentPlanId: string | null }) {
+  if (t.recurrenceRuleId !== null || t.installmentPlanId !== null) return true;
+  return (await db.transaction.count({ where: followingTwins(t) })) > 0;
+}
+
 export async function updateEntry(raw: unknown): Promise<ActionResult> {
   const user = await requireUser();
   const parsed = UpdateInput.safeParse(raw);
@@ -205,7 +227,7 @@ export async function updateEntry(raw: unknown): Promise<ActionResult> {
   };
   const amountStr = centsToDecimalString(input.amount);
   const statusChanged = input.status !== t.status;
-  const inSeries = t.recurrenceRuleId !== null || t.installmentPlanId !== null;
+  const andNext = input.scope === "future" && (await reachesNext(t));
   const text = entryUpdateText(
     user.name,
     { ...t, amountCents: toCents(t.amount), paymentMethodName: t.paymentMethod?.name ?? null },
@@ -217,7 +239,7 @@ export async function updateEntry(raw: unknown): Promise<ActionResult> {
       notes: input.notes || null,
       paymentMethodName: paymentMethod?.name ?? null,
     },
-    input.scope === "future" && inSeries ? "Vale também para os próximos meses" : null,
+    andNext ? "Vale também para os próximos meses" : null,
   );
 
   await db.$transaction(async (tx) => {
@@ -259,6 +281,8 @@ export async function updateEntry(raw: unknown): Promise<ActionResult> {
         },
         data: { ...fields, amount: amountStr },
       });
+    } else {
+      await tx.transaction.updateMany({ where: followingTwins(t), data: { ...fields, amount: amountStr } });
     }
   });
   return done();
@@ -273,8 +297,7 @@ export async function deleteEntry(raw: unknown): Promise<ActionResult> {
   const t = await ownedTransaction(user.householdId, parsed.data.id);
 
   const month = dateToMonthKey(t.month);
-  const inSeries = t.recurrenceRuleId !== null || t.installmentPlanId !== null;
-  const andNext = parsed.data.scope === "future" && inSeries ? " e os próximos meses" : "";
+  const andNext = parsed.data.scope === "future" && (await reachesNext(t)) ? " e os próximos meses" : "";
 
   await db.$transaction(async (tx) => {
     await notifyChange(tx, user, {
@@ -306,6 +329,9 @@ export async function deleteEntry(raw: unknown): Promise<ActionResult> {
         where: { installmentPlanId: t.installmentPlanId, installmentNumber: { gte: t.installmentNumber } },
       });
     } else {
+      if (parsed.data.scope === "future" && !t.recurrenceRuleId && !t.installmentPlanId) {
+        await tx.transaction.deleteMany({ where: followingTwins(t) });
+      }
       await tx.transaction.delete({ where: { id: t.id } });
     }
     if (t.installmentPlanId) {
