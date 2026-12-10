@@ -123,7 +123,7 @@ export function EntrySheet({ entry, defaultType, month, paymentMethods, onClose 
           </>
         ) : (
           <button type="submit" disabled={pending} className="btn-primary flex-1">
-            {pending ? "Salvando…" : "Salvar"}
+            {pending ? "Salvando…" : editing && scope === "future" ? "Salvar este e próximos" : "Salvar"}
           </button>
         )
       }
@@ -139,6 +139,31 @@ export function EntrySheet({ entry, defaultType, month, paymentMethods, onClose 
             ["INCOME", "Receita"],
           ]}
         />
+
+        {editing ? (
+          <div className="flex flex-col gap-1.5">
+            <Segmented
+              label={
+                series === "recurring"
+                  ? "Lançamento fixo: aplicar a"
+                  : series === "installments"
+                    ? `Parcela ${entry.installment?.number} de ${entry.installment?.total}: aplicar a`
+                    : "Aplicar a"
+              }
+              value={scope}
+              onChange={setScope}
+              options={[
+                ["this", series === "installments" ? "Só esta" : "Só este"],
+                ["future", series === "installments" ? "Esta e as próximas" : "Este e os próximos"],
+              ]}
+            />
+            {scope === "future" && !series ? (
+              <p className="text-xs text-ink-3">
+                Vale para os lançamentos com a mesma descrição nos meses seguintes, exceto os já pagos. Os meses anteriores não mudam.
+              </p>
+            ) : null}
+          </div>
+        ) : null}
 
         <label className="flex flex-col items-center py-2">
           <span className="text-sm text-ink-3">{mode === "installments" ? "Valor de cada parcela" : "Valor"}</span>
@@ -249,31 +274,6 @@ export function EntrySheet({ entry, defaultType, month, paymentMethods, onClose 
         <Field label="Observação">
           <input className="field" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} autoComplete="off" placeholder="Opcional" />
         </Field>
-
-        {editing ? (
-          <div className="flex flex-col gap-1.5">
-            <Segmented
-              label={
-                series === "recurring"
-                  ? "Lançamento fixo: aplicar a"
-                  : series === "installments"
-                    ? `Parcela ${entry.installment?.number} de ${entry.installment?.total}: aplicar a`
-                    : "Aplicar a"
-              }
-              value={scope}
-              onChange={setScope}
-              options={[
-                ["this", series === "installments" ? "Só esta" : "Só este"],
-                ["future", series === "installments" ? "Esta e as próximas" : "Este e os próximos"],
-              ]}
-            />
-            {scope === "future" && !series ? (
-              <p className="text-xs text-ink-3">
-                Vale para os lançamentos com a mesma descrição nos meses seguintes, exceto os já pagos. Os meses anteriores não mudam.
-              </p>
-            ) : null}
-          </div>
-        ) : null}
 
         {editing && !confirmDelete ? (
           <button type="button" onClick={() => setConfirmDelete(true)} className="h-11 font-medium text-negative">

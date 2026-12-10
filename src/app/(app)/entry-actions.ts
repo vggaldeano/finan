@@ -206,6 +206,9 @@ function followingTwins(t: { householdId: string; type: "INCOME" | "EXPENSE"; de
   };
 }
 
+const NOTHING_NEXT =
+  "Não há lançamento igual nos meses seguintes (mesma descrição, mesmo tipo e ainda não pago). Escolha “Só este” para salvar.";
+
 /** Se "este e os próximos" alcança algum outro mês. */
 async function reachesNext(t: Parameters<typeof followingTwins>[0] & { recurrenceRuleId: string | null; installmentPlanId: string | null }) {
   if (t.recurrenceRuleId !== null || t.installmentPlanId !== null) return true;
@@ -228,6 +231,7 @@ export async function updateEntry(raw: unknown): Promise<ActionResult> {
   const amountStr = centsToDecimalString(input.amount);
   const statusChanged = input.status !== t.status;
   const andNext = input.scope === "future" && (await reachesNext(t));
+  if (input.scope === "future" && !andNext) return { ok: false, error: NOTHING_NEXT };
   const text = entryUpdateText(
     user.name,
     { ...t, amountCents: toCents(t.amount), paymentMethodName: t.paymentMethod?.name ?? null },
@@ -297,7 +301,9 @@ export async function deleteEntry(raw: unknown): Promise<ActionResult> {
   const t = await ownedTransaction(user.householdId, parsed.data.id);
 
   const month = dateToMonthKey(t.month);
-  const andNext = parsed.data.scope === "future" && (await reachesNext(t)) ? " e os próximos meses" : "";
+  const reaches = parsed.data.scope === "future" && (await reachesNext(t));
+  if (parsed.data.scope === "future" && !reaches) return { ok: false, error: NOTHING_NEXT };
+  const andNext = reaches ? " e os próximos meses" : "";
 
   await db.$transaction(async (tx) => {
     await notifyChange(tx, user, {
