@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { unstable_rethrow } from "next/navigation";
+import { unstable_rethrow, useRouter } from "next/navigation";
 import { useEffect, useMemo, useOptimistic, useState, useTransition } from "react";
 import { NEW_ENTRY_EVENT } from "@/components/app-nav";
 import { IconCheck, IconChevronDown, IconChevronLeft, IconChevronRight, IconClock, IconPencil, IconRepeat } from "@/components/icons";
@@ -14,6 +14,7 @@ import { setEntryStatus } from "../../entry-actions";
 import { EntrySheet, type PaymentOption } from "./entry-sheet";
 import { MonthLine } from "./month-line";
 import { MonthPicker } from "./month-picker";
+import { useMonthSwipe } from "./use-month-swipe";
 
 type Props = {
   view: MonthView;
@@ -34,6 +35,13 @@ export function MonthScreen({ view, paymentMethods, currentMonth, today, openNew
   const [toast, setToast] = useState<Toast>(null);
   const [error, setError] = useState<string | null>(null);
   const [, startTransition] = useTransition();
+  const router = useRouter();
+  const swipeRef = useMonthSwipe(
+    view.month,
+    () => router.push(`/mes/${addMonths(view.month, -1)}`),
+    () => router.push(`/mes/${addMonths(view.month, 1)}`),
+    !sheet && !picking,
+  );
   // mostra a mudança na hora; quando o servidor responde, vale o dado real
   const [entries, applyStatus] = useOptimistic(
     view.entries,
@@ -115,146 +123,149 @@ export function MonthScreen({ view, paymentMethods, currentMonth, today, openNew
   }
 
   return (
-    <div>
-      <header className="mb-3 flex items-center pr-12 lg:mb-5">
-        <h1 className="mr-auto -ml-2 min-w-0">
-          <button
-            onClick={() => setPicking(true)}
-            aria-haspopup="dialog"
-            className="flex h-11 items-center gap-1 rounded-full px-2 text-xl font-semibold tracking-tight whitespace-nowrap max-[359px]:text-lg hover:bg-surface"
-          >
-            {MONTH_NAMES[month - 1]}
-            <span className="font-normal text-ink-3">{year}</span>
-            <IconChevronDown width={18} height={18} className="text-ink-3 max-[359px]:hidden" />
-          </button>
-        </h1>
-        <Link href={`/mes/${addMonths(view.month, -1)}`} className="btn-icon" aria-label="Mês anterior">
-          <IconChevronLeft />
-        </Link>
-        <Link href={`/mes/${addMonths(view.month, 1)}`} className="btn-icon" aria-label="Próximo mês">
-          <IconChevronRight />
-        </Link>
-      </header>
+    <div className="overflow-x-clip">
+      <div ref={swipeRef}>
+        <header className="mb-3 flex items-center pr-12 lg:mb-5">
+          <h1 className="mr-auto -ml-2 min-w-0">
+            <button
+              onClick={() => setPicking(true)}
+              aria-haspopup="dialog"
+              className="flex h-11 items-center gap-1 rounded-full px-2 text-xl font-semibold tracking-tight whitespace-nowrap max-[359px]:text-lg hover:bg-surface"
+            >
+              {MONTH_NAMES[month - 1]}
+              <span className="font-normal text-ink-3">{year}</span>
+              <IconChevronDown width={18} height={18} className="text-ink-3 max-[359px]:hidden" />
+            </button>
+          </h1>
+          <Link href={`/mes/${addMonths(view.month, -1)}`} className="btn-icon" aria-label="Mês anterior">
+            <IconChevronLeft />
+          </Link>
+          <Link href={`/mes/${addMonths(view.month, 1)}`} className="btn-icon" aria-label="Próximo mês">
+            <IconChevronRight />
+          </Link>
+        </header>
 
-      <div className="lg:grid lg:grid-cols-[22rem_minmax(0,1fr)] lg:items-start lg:gap-6">
-        <div className="lg:sticky lg:top-6">
-          <section className="rounded-3xl bg-hero p-5 text-hero-ink">
-            <h2 className="text-sm text-hero-ink-2">Saldo do mês</h2>
-            <p className={`mt-0.5 text-4xl font-semibold tracking-tight ${s.balanceCents < 0 ? "text-hero-negative" : ""}`}>
-              {formatBRL(s.balanceCents)}
-            </p>
+        <div className="lg:grid lg:grid-cols-[22rem_minmax(0,1fr)] lg:items-start lg:gap-6">
+          <div className="lg:sticky lg:top-6">
+            <section className="rounded-3xl bg-hero p-5 text-hero-ink">
+              <h2 className="text-sm text-hero-ink-2">Saldo do mês</h2>
+              <p className={`mt-0.5 text-4xl font-semibold tracking-tight ${s.balanceCents < 0 ? "text-hero-negative" : ""}`}>
+                {formatBRL(s.balanceCents)}
+              </p>
 
-            {list.length > 0 ? (
-              <div className="mt-4">
-                <MonthLine
-                  month={view.month}
-                  today={isCurrentMonth ? today : null}
-                  label={progress.lineLabel}
-                  items={list.map((e) => ({
-                    dueDay: e.dueDay,
-                    amountCents: e.amountCents,
-                    done: e.status === "PAID",
-                    overdue: isOverdue(e),
-                  }))}
-                />
-                <div className="mt-3 flex flex-wrap justify-between gap-x-3 gap-y-1 text-sm">
-                  <span className="flex items-center gap-1.5 text-hero-ink-2">
-                    <span className="h-3 w-2 rounded-[3px] bg-hero-accent" aria-hidden />
-                    {donePercent}% {progress.doneLabel}
-                  </span>
-                  {missingCents > 0 ? (
-                    <span className="tabular flex items-center gap-1.5 font-medium">
-                      <span className="h-3 w-2 rounded-[3px] border-[1.5px] border-hero-ink-2" aria-hidden />
-                      falta {formatBRL(missingCents)}
+              {list.length > 0 ? (
+                <div className="mt-4">
+                  <MonthLine
+                    month={view.month}
+                    today={isCurrentMonth ? today : null}
+                    label={progress.lineLabel}
+                    items={list.map((e) => ({
+                      dueDay: e.dueDay,
+                      amountCents: e.amountCents,
+                      done: e.status === "PAID",
+                      overdue: isOverdue(e),
+                    }))}
+                  />
+                  <div className="mt-3 flex flex-wrap justify-between gap-x-3 gap-y-1 text-sm">
+                    <span className="flex items-center gap-1.5 text-hero-ink-2">
+                      <span className="h-3 w-2 rounded-[3px] bg-hero-accent" aria-hidden />
+                      {donePercent}% {progress.doneLabel}
                     </span>
-                  ) : null}
+                    {missingCents > 0 ? (
+                      <span className="tabular flex items-center gap-1.5 font-medium">
+                        <span className="h-3 w-2 rounded-[3px] border-[1.5px] border-hero-ink-2" aria-hidden />
+                        falta {formatBRL(missingCents)}
+                      </span>
+                    ) : null}
+                  </div>
                 </div>
+              ) : null}
+
+              <div className="mt-4 border-t border-hero-2 pt-3.5 text-sm">
+                <div className="flex justify-between gap-3">
+                  <span className="text-hero-ink-2">Saldo acumulado</span>
+                  <span className={`tabular font-semibold ${accumulated < 0 ? "text-hero-negative" : ""}`}>{formatBRL(accumulated)}</span>
+                </div>
+                {view.opening ? (
+                  <p className="mt-0.5 text-xs text-hero-ink-2">
+                    desde {monthShortLabel(view.opening.startMonth)}, começando com <span className="whitespace-nowrap">{formatBRL(view.opening.cents)}</span>
+                  </p>
+                ) : null}
               </div>
+            </section>
+
+            <div className="mt-3 grid grid-cols-2 gap-3" role="group" aria-label="O que mostrar na lista">
+              {(
+                [
+                  ["EXPENSE", "Despesas", s.expenseCents, s.paidCents, "pagos"],
+                  ["INCOME", "Receitas", s.incomeCents, s.receivedCents, "recebidos"],
+                ] as const
+              ).map(([type, label, total, done, doneLabel]) => {
+                const active = tab === type;
+                return (
+                  <button
+                    key={type}
+                    onClick={() => setTab(type)}
+                    aria-pressed={active}
+                    className={`min-w-0 rounded-3xl border-2 px-4 py-3 text-left transition-colors ${
+                      active ? "border-brand bg-surface" : "border-transparent bg-surface/60 hover:bg-surface"
+                    }`}
+                  >
+                    <span className={`block text-sm font-medium ${active ? "text-brand" : "text-ink-3"}`}>{label}</span>
+                    <span className="tabular mt-0.5 block font-semibold tracking-tight whitespace-nowrap sm:text-lg">{formatBRL(total)}</span>
+                    <span className="tabular block text-xs text-ink-3">
+                      {formatBRL(done)} {doneLabel}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="mt-6 flex flex-col gap-6 lg:mt-0">
+            {error ? <Message>{error}</Message> : null}
+
+            {groups.length === 0 ? (
+              <Empty>
+                Nenhuma {tab === "EXPENSE" ? "despesa" : "receita"} neste mês. Toque em + para lançar a primeira.
+              </Empty>
             ) : null}
 
-            <div className="mt-4 border-t border-hero-2 pt-3.5 text-sm">
-              <div className="flex justify-between gap-3">
-                <span className="text-hero-ink-2">Saldo acumulado</span>
-                <span className={`tabular font-semibold ${accumulated < 0 ? "text-hero-negative" : ""}`}>{formatBRL(accumulated)}</span>
-              </div>
-              {view.opening ? (
-                <p className="mt-0.5 text-xs text-hero-ink-2">
-                  desde {monthShortLabel(view.opening.startMonth)}, começando com <span className="whitespace-nowrap">{formatBRL(view.opening.cents)}</span>
-                </p>
-              ) : null}
-            </div>
-          </section>
-
-          <div className="mt-3 grid grid-cols-2 gap-3" role="group" aria-label="O que mostrar na lista">
-            {(
-              [
-                ["EXPENSE", "Despesas", s.expenseCents, s.paidCents, "pagos"],
-                ["INCOME", "Receitas", s.incomeCents, s.receivedCents, "recebidos"],
-              ] as const
-            ).map(([type, label, total, done, doneLabel]) => {
-              const active = tab === type;
-              return (
-                <button
-                  key={type}
-                  onClick={() => setTab(type)}
-                  aria-pressed={active}
-                  className={`min-w-0 rounded-3xl border-2 px-4 py-3 text-left transition-colors ${
-                    active ? "border-brand bg-surface" : "border-transparent bg-surface/60 hover:bg-surface"
-                  }`}
-                >
-                  <span className={`block text-sm font-medium ${active ? "text-brand" : "text-ink-3"}`}>{label}</span>
-                  <span className="tabular mt-0.5 block font-semibold tracking-tight whitespace-nowrap sm:text-lg">{formatBRL(total)}</span>
-                  <span className="tabular block text-xs text-ink-3">
-                    {formatBRL(done)} {doneLabel}
-                  </span>
-                </button>
-              );
-            })}
+            {groups.map((g) => (
+              <section key={g.title}>
+                <SectionTitle aside={formatBRL(sum(g.items))}>
+                  {g.title} <span className="font-normal text-ink-3">{g.items.length}</span>
+                </SectionTitle>
+                <ul className="card rows overflow-hidden">
+                  {g.items.map((e) => (
+                    <EntryRow
+                      key={e.id}
+                      entry={e}
+                      overdue={isOverdue(e)}
+                      dueToday={e.status !== "PAID" && isCurrentMonth && e.dueDay === today}
+                      onToggle={() => toggle(e)}
+                      onEdit={() => setSheet({ entry: e })}
+                    />
+                  ))}
+                </ul>
+              </section>
+            ))}
           </div>
         </div>
 
-        <div className="mt-6 flex flex-col gap-6 lg:mt-0">
-          {error ? <Message>{error}</Message> : null}
+        {toast ? (
+          <div
+            role="status"
+            className="fixed inset-x-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-sm items-center justify-between gap-3 rounded-2xl bg-hero py-1.5 pr-2 pl-4 text-sm text-hero-ink shadow-lg lg:bottom-6"
+          >
+            <span className="min-w-0 truncate">{toast.text}</span>
+            <button onClick={undo} className="h-11 shrink-0 rounded-xl px-3 font-semibold text-hero-accent">
+              Desfazer
+            </button>
+          </div>
+        ) : null}
 
-          {groups.length === 0 ? (
-            <Empty>
-              Nenhuma {tab === "EXPENSE" ? "despesa" : "receita"} neste mês. Toque em + para lançar a primeira.
-            </Empty>
-          ) : null}
-
-          {groups.map((g) => (
-            <section key={g.title}>
-              <SectionTitle aside={formatBRL(sum(g.items))}>
-                {g.title} <span className="font-normal text-ink-3">{g.items.length}</span>
-              </SectionTitle>
-              <ul className="card rows overflow-hidden">
-                {g.items.map((e) => (
-                  <EntryRow
-                    key={e.id}
-                    entry={e}
-                    overdue={isOverdue(e)}
-                    dueToday={e.status !== "PAID" && isCurrentMonth && e.dueDay === today}
-                    onToggle={() => toggle(e)}
-                    onEdit={() => setSheet({ entry: e })}
-                  />
-                ))}
-              </ul>
-            </section>
-          ))}
-        </div>
       </div>
-
-      {toast ? (
-        <div
-          role="status"
-          className="fixed inset-x-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-sm items-center justify-between gap-3 rounded-2xl bg-hero py-1.5 pr-2 pl-4 text-sm text-hero-ink shadow-lg lg:bottom-6"
-        >
-          <span className="min-w-0 truncate">{toast.text}</span>
-          <button onClick={undo} className="h-11 shrink-0 rounded-xl px-3 font-semibold text-hero-accent">
-            Desfazer
-          </button>
-        </div>
-      ) : null}
 
       {picking ? <MonthPicker month={view.month} currentMonth={currentMonth} onClose={() => setPicking(false)} /> : null}
       {sheet ? (
