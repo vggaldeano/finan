@@ -10,6 +10,9 @@ npm run db:deploy           # aplica as migrações
 npm run dev                 # http://localhost:3000
 ```
 
+## Publicar
+O site fica na Hostinger, que atualiza sozinha sempre que algo entra na `main` do GitHub (push ou merge). Para publicar, basta levar a mudança para a `main`.
+
 ## Usuários (não há cadastro pela tela)
 ```
 npm run user:create -- <usuario> "<Nome>"   # pede a senha sem mostrar na tela
