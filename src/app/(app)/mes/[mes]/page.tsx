@@ -13,7 +13,7 @@ export async function generateMetadata({ params }: PageProps<"/mes/[mes]">): Pro
 export default async function MonthPage({ params, searchParams }: PageProps<"/mes/[mes]">) {
   const { mes } = await params;
   if (!isMonthKey(mes)) notFound();
-  const { novo } = await searchParams;
+  const { novo, conta } = await searchParams;
   const user = await requireUser();
   const [view, paymentMethods] = await Promise.all([
     getMonthView(user.householdId, mes),
@@ -26,6 +26,7 @@ export default async function MonthPage({ params, searchParams }: PageProps<"/me
       currentMonth={currentMonthKey()}
       today={todayDayOfMonth()}
       openNew={novo === "1"}
+      account={typeof conta === "string" && paymentMethods.some((p) => p.id === conta) ? conta : null}
     />
   );
 }

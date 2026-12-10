@@ -14,6 +14,8 @@ export type PaymentOption = { id: string; name: string };
 type Props = {
   entry: EntryView | null;
   defaultType: TxType;
+  /** Novo lançamento aberto de dentro de uma conta/cartão já vem com ela. */
+  defaultPaymentMethodId?: string | null;
   month: MonthKey;
   paymentMethods: PaymentOption[];
   onClose: () => void;
@@ -38,13 +40,13 @@ function monthOptions(month: MonthKey): MonthKey[] {
   return Array.from({ length: 15 }, (_, i) => addMonths(month, i - 2));
 }
 
-export function EntrySheet({ entry, defaultType, month, paymentMethods, onClose }: Props) {
+export function EntrySheet({ entry, defaultType, defaultPaymentMethodId, month, paymentMethods, onClose }: Props) {
   const editing = entry !== null;
   const [type, setType] = useState<TxType>(entry?.type ?? defaultType);
   const [description, setDescription] = useState(entry?.description ?? "");
   const [amount, setAmount] = useState(entry ? centsToInput(entry.amountCents) : "");
   const [dueDay, setDueDay] = useState(entry?.dueDay ? String(entry.dueDay) : "");
-  const [paymentMethodId, setPaymentMethodId] = useState(entry?.paymentMethodId ?? "");
+  const [paymentMethodId, setPaymentMethodId] = useState(entry ? (entry.paymentMethodId ?? "") : (defaultPaymentMethodId ?? ""));
   const [status, setStatus] = useState<TxStatus>(entry?.status ?? "PENDING");
   const [entryMonth, setEntryMonth] = useState<MonthKey>(month);
   const [notes, setNotes] = useState(entry?.notes ?? "");

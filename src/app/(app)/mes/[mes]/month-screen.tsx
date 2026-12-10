@@ -4,7 +4,7 @@ import Link from "next/link";
 import { unstable_rethrow, useRouter } from "next/navigation";
 import { useEffect, useMemo, useOptimistic, useState, useTransition } from "react";
 import { NEW_ENTRY_EVENT } from "@/components/app-nav";
-import { IconCheck, IconChevronDown, IconChevronLeft, IconChevronRight, IconClock, IconPencil, IconRepeat } from "@/components/icons";
+import { IconCard, IconCheck, IconChevronDown, IconChevronLeft, IconChevronRight, IconClock, IconPencil, IconRepeat } from "@/components/icons";
 import { Empty, Message, SectionTitle } from "@/components/ui";
 import { summarize } from "@/lib/balance";
 import type { EntryView, MonthView, TxStatus, TxType } from "@/lib/finance";
@@ -23,12 +23,16 @@ type Props = {
   today: number;
   /** Abre já com a folha de novo lançamento (botão + das outras telas e atalho do ícone). */
   openNew: boolean;
+  /** Conta ou cartão aberto (?conta=): a lista mostra só os lançamentos dele. */
+  account: string | null;
 };
+/** Linha da lista: um lançamento, ou as despesas de uma conta/cartão juntas. */
+type Row = { kind: "entry"; entry: EntryView } | { kind: "account"; id: string; name: string; items: EntryView[] };
 type Toast = { id: string; text: string; undoStatus: TxStatus } | null;
 
 const sum = (list: EntryView[]) => list.reduce((acc, e) => acc + e.amountCents, 0);
 
-export function MonthScreen({ view, paymentMethods, currentMonth, today, openNew }: Props) {
+export function MonthScreen({ view, paymentMethods, currentMonth, today, openNew, account }: Props) {
   const [tab, setTab] = useState<TxType>("EXPENSE");
   const [sheet, setSheet] = useState<{ entry: EntryView | null } | null>(openNew ? { entry: null } : null);
   const [picking, setPicking] = useState(false);
@@ -36,10 +40,12 @@ export function MonthScreen({ view, paymentMethods, currentMonth, today, openNew
   const [error, setError] = useState<string | null>(null);
   const [, startTransition] = useTransition();
   const router = useRouter();
+  // trocando de mês, continua na mesma conta/cartão
+  const monthHref = (delta: number) => `/mes/${addMonths(view.month, delta)}${account ? `?conta=${account}` : ""}`;
   const swipeRef = useMonthSwipe(
     view.month,
-    () => router.push(`/mes/${addMonths(view.month, -1)}`),
-    () => router.push(`/mes/${addMonths(view.month, 1)}`),
+    () => router.push(monthHref(-1)),
+    () => router.push(monthHref(1)),
     !sheet && !picking,
   );
   // mostra a mudança na hora; quando o servidor responde, vale o dado real
@@ -87,13 +93,43 @@ export function MonthScreen({ view, paymentMethods, currentMonth, today, openNew
     e.status !== "PAID" && (isPastMonth || (isCurrentMonth && e.dueDay !== null && e.dueDay < today));
 
   const list = entries.filter((e) => e.type === tab);
-  const open = list.filter((e) => e.status !== "PAID" && !isOverdue(e));
+  const accountName = account ? (paymentMethods.find((p) => p.id === account)?.name ?? null) : null;
+  const shown = account ? list.filter((e) => e.paymentMethodId === account) : list;
+
+  // fora de uma conta/cartão, as despesas de cada um (duas ou mais) viram uma linha só
+  const bundles = new Map<string, EntryView[]>();
+  if (!account && tab === "EXPENSE") {
+    for (const e of shown) {
+      if (!e.paymentMethodId) continue;
+      bundles.set(e.paymentMethodId, [...(bundles.get(e.paymentMethodId) ?? []), e]);
+    }
+    for (const [id, items] of bundles) if (items.length < 2) bundles.delete(id);
+  }
+  const rows: Row[] = [
+    ...shown.filter((e) => !e.paymentMethodId || !bundles.has(e.paymentMethodId)).map((entry) => ({ kind: "entry" as const, entry })),
+    ...[...bundles].map(([id, items]) => ({ kind: "account" as const, id, name: items[0].paymentMethodName ?? "Conta", items })),
+  ];
+  // o grupo de uma conta/cartão: vencida se algo venceu, paga quando tudo foi pago
+  const rowState = (r: Row): "overdue" | "open" | "paid" => {
+    const items = r.kind === "entry" ? [r.entry] : r.items;
+    if (items.some(isOverdue)) return "overdue";
+    return items.every((e) => e.status === "PAID") ? "paid" : "open";
+  };
+  // pelo dia de vencimento; sem dia definido vai para o fim
+  const rowDay = (r: Row) => {
+    const items = r.kind === "entry" ? [r.entry] : r.items.filter((e) => e.status !== "PAID").concat(r.items);
+    return items.find((e) => e.dueDay !== null)?.dueDay ?? 99;
+  };
+  const byDay = (list: Row[]) => list.map((r, i) => ({ r, i })).sort((a, b) => rowDay(a.r) - rowDay(b.r) || a.i - b.i).map((x) => x.r);
+  const rowsIn = (state: ReturnType<typeof rowState>) => byDay(rows.filter((r) => rowState(r) === state));
   const groups = [
-    { title: tab === "EXPENSE" ? "Vencidas" : "Atrasadas", items: list.filter(isOverdue) },
-    // sem dia definido vai para o fim
-    { title: tab === "EXPENSE" ? "A pagar" : "A receber", items: [...open.filter((e) => e.dueDay !== null), ...open.filter((e) => e.dueDay === null)] },
-    { title: tab === "EXPENSE" ? "Pagas" : "Recebidas", items: list.filter((e) => e.status === "PAID") },
-  ].filter((g) => g.items.length > 0);
+    { title: tab === "EXPENSE" ? "Vencidas" : "Atrasadas", rows: rowsIn("overdue") },
+    { title: tab === "EXPENSE" ? "A pagar" : "A receber", rows: rowsIn("open") },
+    { title: tab === "EXPENSE" ? "Pagas" : "Recebidas", rows: rowsIn("paid") },
+  ].filter((g) => g.rows.length > 0);
+  const rowsTotal = (list: Row[]) => list.reduce((acc, r) => acc + (r.kind === "entry" ? r.entry.amountCents : sum(r.items)), 0);
+  const accountTotal = sum(shown);
+  const accountPaid = sum(shown.filter((e) => e.status === "PAID"));
 
   function sendStatus(id: string, status: TxStatus, onDone?: () => void) {
     setError(null);
@@ -137,16 +173,17 @@ export function MonthScreen({ view, paymentMethods, currentMonth, today, openNew
               <IconChevronDown width={18} height={18} className="text-ink-3 max-[359px]:hidden" />
             </button>
           </h1>
-          <Link href={`/mes/${addMonths(view.month, -1)}`} className="btn-icon" aria-label="Mês anterior">
+          <Link href={monthHref(-1)} className="btn-icon" aria-label="Mês anterior">
             <IconChevronLeft />
           </Link>
-          <Link href={`/mes/${addMonths(view.month, 1)}`} className="btn-icon" aria-label="Próximo mês">
+          <Link href={monthHref(1)} className="btn-icon" aria-label="Próximo mês">
             <IconChevronRight />
           </Link>
         </header>
 
         <div className="lg:grid lg:grid-cols-[22rem_minmax(0,1fr)] lg:items-start lg:gap-6">
-          <div className="lg:sticky lg:top-6">
+          {/* dentro de uma conta/cartão, no celular, a lista vem logo no topo */}
+        <div className={`lg:sticky lg:top-6 ${accountName ? "max-lg:hidden" : ""}`}>
             <section className="rounded-3xl bg-hero p-5 text-hero-ink">
               <h2 className="text-sm text-hero-ink-2">Saldo do mês</h2>
               <p className={`mt-0.5 text-4xl font-semibold tracking-tight ${s.balanceCents < 0 ? "text-hero-negative" : ""}`}>
@@ -222,31 +259,59 @@ export function MonthScreen({ view, paymentMethods, currentMonth, today, openNew
             </div>
           </div>
 
-          <div className="mt-6 flex flex-col gap-6 lg:mt-0">
+          <div className={`flex flex-col gap-6 lg:mt-0 ${accountName ? "" : "mt-6"}`}>
             {error ? <Message>{error}</Message> : null}
+
+            {accountName ? (
+              <div className="card flex items-center gap-2 py-2 pr-4 pl-1">
+                <Link href={`/mes/${view.month}`} className="btn-icon shrink-0" aria-label="Voltar para todas">
+                  <IconChevronLeft />
+                </Link>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold">{accountName}</span>
+                  <span className="tabular block text-sm text-ink-3">
+                    {formatBRL(accountPaid)} {tab === "EXPENSE" ? "pagos" : "recebidos"}
+                    {accountTotal > accountPaid ? `, falta ${formatBRL(accountTotal - accountPaid)}` : ""}
+                  </span>
+                </span>
+                <span className="tabular shrink-0 font-semibold tracking-tight">{formatBRL(accountTotal)}</span>
+              </div>
+            ) : null}
 
             {groups.length === 0 ? (
               <Empty>
-                Nenhuma {tab === "EXPENSE" ? "despesa" : "receita"} neste mês. Toque em + para lançar a primeira.
+                Nenhuma {tab === "EXPENSE" ? "despesa" : "receita"}
+                {accountName ? ` em ${accountName}` : ""} neste mês. Toque em + para lançar a primeira.
               </Empty>
             ) : null}
 
             {groups.map((g) => (
               <section key={g.title}>
-                <SectionTitle aside={formatBRL(sum(g.items))}>
-                  {g.title} <span className="font-normal text-ink-3">{g.items.length}</span>
+                <SectionTitle aside={formatBRL(rowsTotal(g.rows))}>
+                  {g.title} <span className="font-normal text-ink-3">{g.rows.length}</span>
                 </SectionTitle>
                 <ul className="card rows overflow-hidden">
-                  {g.items.map((e) => (
-                    <EntryRow
-                      key={e.id}
-                      entry={e}
-                      overdue={isOverdue(e)}
-                      dueToday={e.status !== "PAID" && isCurrentMonth && e.dueDay === today}
-                      onToggle={() => toggle(e)}
-                      onEdit={() => setSheet({ entry: e })}
-                    />
-                  ))}
+                  {g.rows.map((r) =>
+                    r.kind === "account" ? (
+                      <AccountRow
+                        key={`conta-${r.id}`}
+                        name={r.name}
+                        items={r.items}
+                        overdueCount={r.items.filter(isOverdue).length}
+                        href={`/mes/${view.month}?conta=${r.id}`}
+                      />
+                    ) : (
+                      <EntryRow
+                        key={r.entry.id}
+                        entry={r.entry}
+                        overdue={isOverdue(r.entry)}
+                        dueToday={r.entry.status !== "PAID" && isCurrentMonth && r.entry.dueDay === today}
+                        onToggle={() => toggle(r.entry)}
+                        onEdit={() => setSheet({ entry: r.entry })}
+                        showAccount={!accountName}
+                      />
+                    ),
+                  )}
                 </ul>
               </section>
             ))}
@@ -272,6 +337,7 @@ export function MonthScreen({ view, paymentMethods, currentMonth, today, openNew
         <EntrySheet
           entry={sheet.entry}
           defaultType={tab}
+          defaultPaymentMethodId={account}
           month={view.month}
           paymentMethods={paymentMethods}
           onClose={() => setSheet(null)}
@@ -281,18 +347,59 @@ export function MonthScreen({ view, paymentMethods, currentMonth, today, openNew
   );
 }
 
+function AccountRow({ name, items, overdueCount, href }: { name: string; items: EntryView[]; overdueCount: number; href: string }) {
+  const total = sum(items);
+  const missing = sum(items.filter((e) => e.status !== "PAID"));
+  const days = [...new Set(items.map((e) => e.dueDay).filter((d) => d !== null))];
+  const detail = [
+    `${items.length} despesas`,
+    missing > 0 && missing < total ? `falta ${formatBRL(missing)}` : null,
+    days.length === 1 ? `dia ${days[0]}` : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
+
+  return (
+    <li>
+      <Link href={href} className="flex min-h-16 items-center gap-3 py-2.5 pr-4 pl-3 text-left max-[359px]:gap-1.5 max-[359px]:pr-2">
+        <span
+          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
+            missing === 0 ? "bg-brand text-on-brand" : overdueCount > 0 ? "bg-negative-soft text-negative" : "bg-surface-2 text-ink-2"
+          }`}
+        >
+          <IconCard width={18} height={18} />
+        </span>
+        <span className="min-w-0 flex-1 pl-1">
+          <span className={`block truncate font-medium ${missing === 0 ? "text-ink-3" : ""}`}>{name}</span>
+          <span className="block truncate text-sm text-ink-3">
+            {overdueCount > 0 ? <span className="font-medium text-negative">{overdueCount} vencida{overdueCount > 1 ? "s" : ""}, </span> : null}
+            {detail}
+          </span>
+        </span>
+        <span className={`tabular shrink-0 font-semibold tracking-tight whitespace-nowrap ${missing === 0 ? "text-ink-3" : ""}`}>
+          {formatBRL(total)}
+        </span>
+        <IconChevronRight width={16} height={16} className="shrink-0 text-ink-3" />
+      </Link>
+    </li>
+  );
+}
+
 function EntryRow({
   entry: e,
   overdue,
   dueToday,
   onToggle,
   onEdit,
+  showAccount,
 }: {
   entry: EntryView;
   overdue: boolean;
   dueToday: boolean;
   onToggle: () => void;
   onEdit: () => void;
+  /** Dentro de uma conta/cartão o nome dela não se repete em cada linha. */
+  showAccount: boolean;
 }) {
   const done = e.status === "PAID";
   const scheduled = e.status === "SCHEDULED";
@@ -351,7 +458,7 @@ function EntryRow({
           <span className={`tabular block font-semibold tracking-tight whitespace-nowrap ${done ? "text-ink-3" : e.type === "INCOME" ? "text-positive" : ""}`}>
             {formatBRL(e.amountCents)}
           </span>
-          {e.paymentMethodName ? <span className="block truncate text-sm text-ink-3">{e.paymentMethodName}</span> : null}
+          {showAccount && e.paymentMethodName ? <span className="block truncate text-sm text-ink-3">{e.paymentMethodName}</span> : null}
         </span>
         <span className="shrink-0 text-ink-3">
           <span className="sr-only">Editar</span>
