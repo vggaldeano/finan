@@ -8,6 +8,8 @@ export type EntrySnapshot = {
   status: "PENDING" | "SCHEDULED" | "PAID";
   notes: string | null;
   paymentMethodName: string | null;
+  /** De quem é (null = nosso). Fora da comparação quando não informado. */
+  ownerName?: string | null;
 };
 
 /** O título não leva valores em R$ (pode aparecer na tela bloqueada); eles ficam no detalhe. */
@@ -38,6 +40,9 @@ export function diffLines(before: Comparable, after: Comparable): string[] {
   add("Dia", String(before.dueDay ?? "nenhum"), String(after.dueDay ?? "nenhum"));
   add("Conta/cartão", before.paymentMethodName ?? "nenhum", after.paymentMethodName ?? "nenhum");
   add("Tipo", typeName(before.type), typeName(after.type));
+  if (before.ownerName !== undefined && after.ownerName !== undefined) {
+    add("De quem", before.ownerName ?? "nosso", after.ownerName ?? "nosso");
+  }
   if (before.status && after.status && before.status !== after.status) {
     add("Situação", statusLabel(before.type ?? "EXPENSE", before.status), statusLabel(after.type ?? "EXPENSE", after.status));
   }

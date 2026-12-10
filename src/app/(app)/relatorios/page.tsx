@@ -5,7 +5,9 @@ import { PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth/require-user";
 import { db } from "@/lib/db";
 import { formatBRL, toCents } from "@/lib/money";
+import { getPeople } from "@/lib/finance";
 import { addMonths, currentMonthKey, dateToMonthKey, monthRange, monthToDate } from "@/lib/month";
+import { ownerParam, ownerWhere, parseOwnerFilter, query } from "@/lib/owner";
 import { BalanceLine } from "./balance-line";
 import { IncomeExpenseChart, type SeriesPoint } from "./charts";
 
@@ -25,6 +27,9 @@ export default async function ReportsPage({ searchParams }: PageProps<"/relatori
   const params = await searchParams;
   const period = PERIODS.find((p) => p.key === params.periodo) ?? PERIODS[1];
   const current = currentMonthKey();
+  const people = await getPeople(user.householdId);
+  const owner = parseOwnerFilter(params.de, people);
+  const de = ownerParam(owner);
 
   const first = await db.transaction.findFirst({
     where: { householdId: user.householdId },
@@ -33,7 +38,13 @@ export default async function ReportsPage({ searchParams }: PageProps<"/relatori
   });
   const earliest = first ? dateToMonthKey(first.month) : current;
   const from = period.months ? addMonths(current, -(period.months - 1)) : earliest;
-  const where = { householdId: user.householdId, month: { gte: monthToDate(from), lte: monthToDate(current) } };
+  // acertos com uma pessoa (repasse/reembolso) não são receita nem despesa de verdade
+  const where = {
+    householdId: user.householdId,
+    ...ownerWhere(owner),
+    isSettlement: false,
+    month: { gte: monthToDate(from), lte: monthToDate(current) },
+  };
 
   const [byMonth, byMethod, methods] = await Promise.all([
     db.transaction.groupBy({ by: ["month", "type"], where, _sum: { amount: true } }),
@@ -95,7 +106,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/relatori
         {PERIODS.map((p) => (
           <Link
             key={p.key}
-            href={`/relatorios?periodo=${p.key}`}
+            href={`/relatorios${query({ periodo: p.key, de })}`}
             aria-current={p.key === period.key ? "page" : undefined}
             className={`flex h-11 items-center justify-center rounded-xl text-sm font-medium whitespace-nowrap transition-colors ${
               p.key === period.key ? "bg-brand text-on-brand" : "text-ink-2"
@@ -105,6 +116,27 @@ export default async function ReportsPage({ searchParams }: PageProps<"/relatori
           </Link>
         ))}
       </nav>
+
+      {people.length > 0 ? (
+        <nav aria-label="De quem" className="mb-3 grid auto-cols-fr grid-flow-col gap-1 rounded-2xl bg-surface p-1 lg:max-w-md">
+          {[
+            { key: null, label: "Nosso" },
+            ...people.map((p) => ({ key: p.id, label: p.name })),
+            { key: "todos", label: "Tudo" },
+          ].map((o) => (
+            <Link
+              key={o.key ?? "nosso"}
+              href={`/relatorios${query({ periodo: period.key, de: o.key })}`}
+              aria-current={o.key === de ? "page" : undefined}
+              className={`flex h-11 items-center justify-center truncate rounded-xl px-1 text-sm font-medium transition-colors ${
+                o.key === de ? "bg-brand text-on-brand" : "text-ink-2"
+              }`}
+            >
+              {o.label}
+            </Link>
+          ))}
+        </nav>
+      ) : null}
 
       <section className="mb-3 rounded-3xl bg-hero p-5 text-hero-ink lg:grid lg:grid-cols-[17rem_minmax(0,1fr)] lg:items-center lg:gap-x-10 lg:p-6">
         <div>

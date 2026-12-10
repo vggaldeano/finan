@@ -3,9 +3,10 @@
 import { useState, useTransition } from "react";
 import { IconChevronRight } from "@/components/icons";
 import { Sheet } from "@/components/sheet";
-import { Field } from "@/components/ui";
+import { Field, Segmented } from "@/components/ui";
 import { formatBRL } from "@/lib/money";
 import { monthShortLabel, type MonthKey } from "@/lib/month";
+import type { Person } from "@/lib/owner";
 import { endRecurrence, updateRecurrence } from "./actions";
 
 export type RuleItem = {
@@ -16,16 +17,25 @@ export type RuleItem = {
   dueDay: number | null;
   paymentMethodId: string | null;
   paymentMethodName: string | null;
+  ownerId: string | null;
+  ownerName: string | null;
   startMonth: MonthKey;
   endMonth: MonthKey | null;
 };
 
+/** Selo com o nome da pessoa (ex.: "Mãe") em lançamentos que não são nossos. */
+export function OwnerBadge({ name }: { name: string }) {
+  return <span className="shrink-0 rounded-full bg-surface-2 px-2 py-0.5 text-xs font-medium text-ink-2">{name}</span>;
+}
+
 export function RuleList({
   rules,
   paymentMethods,
+  people,
 }: {
   rules: RuleItem[];
   paymentMethods: { id: string; name: string }[];
+  people: Person[];
 }) {
   const [editing, setEditing] = useState<RuleItem | null>(null);
   return (
@@ -35,7 +45,10 @@ export function RuleList({
           <li key={r.id}>
             <button onClick={() => setEditing(r)} aria-haspopup="dialog" className="row">
               <span className="min-w-0 flex-1">
-                <span className="block truncate font-medium">{r.description}</span>
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span className="truncate font-medium">{r.description}</span>
+                  {r.ownerName ? <OwnerBadge name={r.ownerName} /> : null}
+                </span>
                 <span className="block truncate text-sm text-ink-3">
                   {[r.dueDay ? `dia ${r.dueDay}` : null, r.endMonth ? `até ${monthShortLabel(r.endMonth)}` : null, r.paymentMethodName]
                     .filter(Boolean)
@@ -50,7 +63,7 @@ export function RuleList({
           </li>
         ))}
       </ul>
-      {editing ? <RuleEditor rule={editing} paymentMethods={paymentMethods} onDone={() => setEditing(null)} /> : null}
+      {editing ? <RuleEditor rule={editing} paymentMethods={paymentMethods} people={people} onDone={() => setEditing(null)} /> : null}
     </>
   );
 }
@@ -58,16 +71,19 @@ export function RuleList({
 function RuleEditor({
   rule,
   paymentMethods,
+  people,
   onDone,
 }: {
   rule: RuleItem;
   paymentMethods: { id: string; name: string }[];
+  people: Person[];
   onDone: () => void;
 }) {
   const [description, setDescription] = useState(rule.description);
   const [amount, setAmount] = useState((rule.amountCents / 100).toFixed(2).replace(".", ","));
   const [dueDay, setDueDay] = useState(rule.dueDay ? String(rule.dueDay) : "");
   const [paymentMethodId, setPaymentMethodId] = useState(rule.paymentMethodId ?? "");
+  const [ownerId, setOwnerId] = useState(rule.ownerId ?? "");
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -81,6 +97,7 @@ function RuleEditor({
         amount,
         dueDay: dueDay ? Number(dueDay) : null,
         paymentMethodId: paymentMethodId || null,
+        ownerId: ownerId || null,
       });
       if (r.ok) onDone();
       else setError(r.error);
@@ -146,6 +163,14 @@ function RuleEditor({
             />
           </Field>
         </div>
+        {people.length > 0 ? (
+          <Segmented
+            label="De quem"
+            value={ownerId}
+            onChange={setOwnerId}
+            options={[["", "Nosso"], ...people.map((p): [string, string] => [p.id, p.name])]}
+          />
+        ) : null}
         <Field label="Conta ou cartão">
           <select className="field" value={paymentMethodId} onChange={(e) => setPaymentMethodId(e.target.value)}>
             <option value="">Nenhum</option>

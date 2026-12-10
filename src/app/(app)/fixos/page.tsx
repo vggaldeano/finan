@@ -3,28 +3,32 @@ import { IconChevronDown } from "@/components/icons";
 import { Empty, PageHeader, SectionTitle } from "@/components/ui";
 import { requireUser } from "@/lib/auth/require-user";
 import { db } from "@/lib/db";
-import { getPaymentMethods } from "@/lib/finance";
+import { getPaymentMethods, getPeople } from "@/lib/finance";
 import { formatBRL, toCents } from "@/lib/money";
 import { addMonths, compareMonths, currentMonthKey, dateToMonthKey, monthShortLabel } from "@/lib/month";
-import { RuleList, type RuleItem } from "./rule-list";
+import { OwnerBadge, RuleList, type RuleItem } from "./rule-list";
 
 export const metadata: Metadata = { title: "Fixos" };
 
 export default async function FixosPage() {
   const user = await requireUser();
   const current = currentMonthKey();
-  const [rules, plans, paymentMethods] = await Promise.all([
+  const [rules, plans, paymentMethods, people] = await Promise.all([
     db.recurrenceRule.findMany({
       where: { householdId: user.householdId },
-      include: { paymentMethod: { select: { name: true } } },
+      include: { paymentMethod: { select: { name: true } }, owner: { select: { name: true } } },
       orderBy: [{ type: "asc" }, { dueDay: "asc" }, { description: "asc" }],
     }),
     db.installmentPlan.findMany({
       where: { householdId: user.householdId },
-      include: { transactions: { select: { amount: true, status: true, month: true, installmentNumber: true } } },
+      include: {
+        transactions: { select: { amount: true, status: true, month: true, installmentNumber: true } },
+        owner: { select: { name: true } },
+      },
       orderBy: { startMonth: "desc" },
     }),
     getPaymentMethods(user.householdId),
+    getPeople(user.householdId),
   ]);
 
   const ruleItems: RuleItem[] = rules.map((r) => ({
@@ -35,6 +39,8 @@ export default async function FixosPage() {
     dueDay: r.dueDay,
     paymentMethodId: r.paymentMethodId,
     paymentMethodName: r.paymentMethod?.name ?? null,
+    ownerId: r.ownerId,
+    ownerName: r.owner?.name ?? null,
     startMonth: dateToMonthKey(r.startMonth),
     endMonth: r.endMonth ? dateToMonthKey(r.endMonth) : null,
   }));
@@ -52,8 +58,12 @@ export default async function FixosPage() {
     .filter((v) => v.unpaidCount > 0 || compareMonths(v.lastMonth, current) >= 0);
 
   const started = active.filter((r) => compareMonths(r.startMonth, current) <= 0);
-  const monthly = (type: RuleItem["type"]) => started.filter((r) => r.type === type).reduce((acc, r) => acc + r.amountCents, 0);
-  const installmentsLeft = planViews.filter((v) => v.p.type === "EXPENSE").reduce((acc, v) => acc + v.remainingCents, 0);
+  // os totais do topo são só os nossos: o que é de outra pessoa (ex.: Mãe) fica de fora
+  const monthly = (type: RuleItem["type"]) =>
+    started.filter((r) => r.type === type && !r.ownerId).reduce((acc, r) => acc + r.amountCents, 0);
+  const installmentsLeft = planViews
+    .filter((v) => v.p.type === "EXPENSE" && !v.p.ownerId)
+    .reduce((acc, v) => acc + v.remainingCents, 0);
   const methods = paymentMethods.map((p) => ({ id: p.id, name: p.name }));
   const expenses = active.filter((r) => r.type === "EXPENSE");
   const incomes = active.filter((r) => r.type === "INCOME");
@@ -85,7 +95,7 @@ export default async function FixosPage() {
               <SectionTitle>
                 Despesas de todo mês <span className="font-normal text-ink-3">{expenses.length}</span>
               </SectionTitle>
-              <RuleList rules={expenses} paymentMethods={methods} />
+              <RuleList rules={expenses} paymentMethods={methods} people={people} />
             </section>
           ) : null}
           {incomes.length > 0 ? (
@@ -93,7 +103,7 @@ export default async function FixosPage() {
               <SectionTitle>
                 Receitas de todo mês <span className="font-normal text-ink-3">{incomes.length}</span>
               </SectionTitle>
-              <RuleList rules={incomes} paymentMethods={methods} />
+              <RuleList rules={incomes} paymentMethods={methods} people={people} />
             </section>
           ) : null}
         </div>
@@ -110,7 +120,10 @@ export default async function FixosPage() {
                 {planViews.map(({ p, remainingCents, paidCount, lastMonth, unpaidCount }) => (
                   <li key={p.id} className="px-4 py-3.5">
                     <div className="flex items-baseline justify-between gap-3">
-                      <p className="truncate font-medium">{p.description}</p>
+                      <p className="flex min-w-0 items-center gap-1.5">
+                        <span className="truncate font-medium">{p.description}</span>
+                        {p.owner ? <OwnerBadge name={p.owner.name} /> : null}
+                      </p>
                       <p className={`tabular shrink-0 font-semibold tracking-tight ${p.type === "INCOME" ? "text-positive" : ""}`}>
                         {formatBRL(toCents(p.installmentAmount))}
                       </p>

@@ -9,6 +9,10 @@ Schema: `prisma/schema.prisma`. Valores em `Decimal(12,2)`; o mês de competênc
 - **PushSubscription** — aparelho que recebe avisos; ligado à Session, então sair da conta encerra os avisos
 - **Notification** — sino: uma linha por destinatário, com texto pronto, `readAt` e `dedupeKey` (vencimentos)
 - **PaymentMethod** — contas e cartões (Nubank, Itaú, …)
+- **Person** — alguém de fora da família cujo dinheiro passa pelas nossas contas (ex.: "Mãe"). Transaction,
+  InstallmentPlan e RecurrenceRule têm `ownerId` (nulo = "Nosso"); só se exclui uma pessoa sem lançamentos.
+  `Transaction.isSettlement` marca os acertos com ela (repasse = despesa dela; reembolso = receita dela),
+  que ficam fora de entradas, saídas e relatórios
 - **Category** — opcional, para relatórios futuros
 - **Transaction** — receitas e despesas (tipo, valor, mês, dia, status Pendente/Agendado/Pago,
   conta, parcela n/N, recorrência, `importKey` da planilha)

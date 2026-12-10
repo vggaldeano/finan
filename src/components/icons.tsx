@@ -129,3 +129,9 @@ export const IconWallet = (p: P) => (
     <path d="M17 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0 0 4h12a2.5 2.5 0 0 1 2.5 2.5v7A2.5 2.5 0 0 1 18 20H6.5a2.5 2.5 0 0 1-2.5-2.5V6M16.5 14h.01" />
   </svg>
 );
+export const IconUser = (p: P) => (
+  <svg {...base} {...p}>
+    <circle cx="12" cy="8" r="3.5" />
+    <path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5" />
+  </svg>
+);

@@ -7,6 +7,7 @@ import { Field, Segmented } from "@/components/ui";
 import type { EntryView, TxStatus, TxType } from "@/lib/finance";
 import { formatBRL, toCents } from "@/lib/money";
 import { addMonths, monthLabel, type MonthKey } from "@/lib/month";
+import type { Person } from "@/lib/owner";
 import { createEntry, deleteEntry, updateEntry, type ActionResult } from "../../entry-actions";
 
 export type PaymentOption = { id: string; name: string };
@@ -16,6 +17,10 @@ type Props = {
   defaultType: TxType;
   /** Novo lançamento aberto de dentro de uma conta/cartão já vem com ela. */
   defaultPaymentMethodId?: string | null;
+  /** Pessoas de fora da família; sem nenhuma, o campo "De quem" não aparece. */
+  people?: Person[];
+  /** Novo lançamento aberto na visão de uma pessoa já vem com ela. */
+  defaultOwnerId?: string | null;
   month: MonthKey;
   paymentMethods: PaymentOption[];
   onClose: () => void;
@@ -40,13 +45,14 @@ function monthOptions(month: MonthKey): MonthKey[] {
   return Array.from({ length: 15 }, (_, i) => addMonths(month, i - 2));
 }
 
-export function EntrySheet({ entry, defaultType, defaultPaymentMethodId, month, paymentMethods, onClose }: Props) {
+export function EntrySheet({ entry, defaultType, defaultPaymentMethodId, people = [], defaultOwnerId, month, paymentMethods, onClose }: Props) {
   const editing = entry !== null;
   const [type, setType] = useState<TxType>(entry?.type ?? defaultType);
   const [description, setDescription] = useState(entry?.description ?? "");
   const [amount, setAmount] = useState(entry ? centsToInput(entry.amountCents) : "");
   const [dueDay, setDueDay] = useState(entry?.dueDay ? String(entry.dueDay) : "");
   const [paymentMethodId, setPaymentMethodId] = useState(entry ? (entry.paymentMethodId ?? "") : (defaultPaymentMethodId ?? ""));
+  const [ownerId, setOwnerId] = useState(entry ? (entry.ownerId ?? "") : (defaultOwnerId ?? ""));
   const [status, setStatus] = useState<TxStatus>(entry?.status ?? "PENDING");
   const [entryMonth, setEntryMonth] = useState<MonthKey>(month);
   const [notes, setNotes] = useState(entry?.notes ?? "");
@@ -81,6 +87,7 @@ export function EntrySheet({ entry, defaultType, defaultPaymentMethodId, month, 
       amount,
       dueDay: dueDay ? Number(dueDay) : null,
       paymentMethodId: paymentMethodId || null,
+      ownerId: ownerId || null,
       status,
       notes: notes || null,
     };
@@ -225,6 +232,15 @@ export function EntrySheet({ entry, defaultType, defaultPaymentMethodId, month, 
             </select>
           </Field>
         </div>
+
+        {people.length > 0 ? (
+          <Segmented
+            label="De quem"
+            value={ownerId}
+            onChange={setOwnerId}
+            options={[["", "Nosso"], ...people.map((p): [string, string] => [p.id, p.name])]}
+          />
+        ) : null}
 
         <Field label="Conta ou cartão">
           <select className="field" value={paymentMethodId} onChange={(e) => setPaymentMethodId(e.target.value)}>

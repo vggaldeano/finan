@@ -16,12 +16,13 @@ const UpdateRule = z.object({
   amount: z.string().trim().min(1, "Informe o valor"),
   dueDay: z.coerce.number().int().min(1).max(31).nullable().optional(),
   paymentMethodId: z.string().max(40).nullable().optional(),
+  ownerId: z.string().max(40).nullable().optional(),
 });
 
 async function ownedRule(householdId: string, id: string) {
   const r = await db.recurrenceRule.findFirst({
     where: { id, householdId },
-    include: { paymentMethod: { select: { name: true } } },
+    include: { paymentMethod: { select: { name: true } }, owner: { select: { name: true } } },
   });
   if (!r) throw new Error("Lançamento fixo não encontrado");
   return r;
@@ -49,11 +50,17 @@ export async function updateRecurrence(raw: unknown): Promise<ActionResult> {
     paymentMethodId = pm.id;
     paymentMethodName = pm.name;
   }
+  let owner: { id: string; name: string } | null = null;
+  if (input.ownerId) {
+    owner = await db.person.findFirst({ where: { id: input.ownerId, householdId: user.householdId }, select: { id: true, name: true } });
+    if (!owner) return { ok: false, error: "Pessoa inválida" };
+  }
   const data = {
     description: input.description,
     amount: centsToDecimalString(cents),
     dueDay: input.dueDay ?? null,
     paymentMethodId,
+    ownerId: owner?.id ?? null,
   };
   const lines = diffLines(
     {
@@ -61,8 +68,9 @@ export async function updateRecurrence(raw: unknown): Promise<ActionResult> {
       amountCents: toCents(rule.amount),
       dueDay: rule.dueDay,
       paymentMethodName: rule.paymentMethod?.name ?? null,
+      ownerName: rule.owner?.name ?? null,
     },
-    { description: data.description, amountCents: cents, dueDay: data.dueDay, paymentMethodName },
+    { description: data.description, amountCents: cents, dueDay: data.dueDay, paymentMethodName, ownerName: owner?.name ?? null },
   );
   await db.$transaction(async (tx) => {
     await tx.recurrenceRule.update({ where: { id: rule.id }, data });

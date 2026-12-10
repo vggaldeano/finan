@@ -5,11 +5,12 @@ import { unstable_rethrow, useRouter } from "next/navigation";
 import { useEffect, useMemo, useOptimistic, useState, useTransition } from "react";
 import { NEW_ENTRY_EVENT } from "@/components/app-nav";
 import { IconCard, IconCheck, IconChevronDown, IconChevronLeft, IconChevronRight, IconClock, IconPencil, IconRepeat } from "@/components/icons";
-import { Empty, Message, SectionTitle } from "@/components/ui";
+import { Empty, Message, SectionTitle, Segmented } from "@/components/ui";
 import { summarize } from "@/lib/balance";
 import type { EntryView, MonthView, TxStatus, TxType } from "@/lib/finance";
 import { formatBRL } from "@/lib/money";
 import { addMonths, compareMonths, MONTH_NAMES, monthShortLabel, parseMonthKey, type MonthKey } from "@/lib/month";
+import { defaultOwnerId, ownerParam, query, type OwnerFilter, type Person } from "@/lib/owner";
 import { setEntryStatus } from "../../entry-actions";
 import { EntrySheet, type PaymentOption } from "./entry-sheet";
 import { MonthLine } from "./month-line";
@@ -25,6 +26,9 @@ type Props = {
   openNew: boolean;
   /** Conta ou cartão aberto (?conta=): a lista mostra só os lançamentos dele. */
   account: string | null;
+  /** Pessoas de fora da família (ex.: "Mãe"); sem nenhuma, a escolha "de quem" não aparece. */
+  people: Person[];
+  owner: OwnerFilter;
 };
 /** Linha da lista: um lançamento, ou as despesas de uma conta/cartão juntas. */
 type Row = { kind: "entry"; entry: EntryView } | { kind: "account"; id: string; name: string; items: EntryView[] };
@@ -32,7 +36,7 @@ type Toast = { id: string; text: string; undoStatus: TxStatus } | null;
 
 const sum = (list: EntryView[]) => list.reduce((acc, e) => acc + e.amountCents, 0);
 
-export function MonthScreen({ view, paymentMethods, currentMonth, today, openNew, account }: Props) {
+export function MonthScreen({ view, paymentMethods, currentMonth, today, openNew, account, people, owner }: Props) {
   const [tab, setTab] = useState<TxType>("EXPENSE");
   const [sheet, setSheet] = useState<{ entry: EntryView | null } | null>(openNew ? { entry: null } : null);
   const [picking, setPicking] = useState(false);
@@ -40,8 +44,10 @@ export function MonthScreen({ view, paymentMethods, currentMonth, today, openNew
   const [error, setError] = useState<string | null>(null);
   const [, startTransition] = useTransition();
   const router = useRouter();
-  // trocando de mês, continua na mesma conta/cartão
-  const monthHref = (delta: number) => `/mes/${addMonths(view.month, delta)}${account ? `?conta=${account}` : ""}`;
+  // trocando de mês, continua na mesma pessoa e conta/cartão
+  const de = ownerParam(owner);
+  const monthHref = (delta: number) => `/mes/${addMonths(view.month, delta)}${query({ de, conta: account })}`;
+  const person = owner.kind === "pessoa" ? owner : null;
   const swipeRef = useMonthSwipe(
     view.month,
     () => router.push(monthHref(-1)),
@@ -72,8 +78,8 @@ export function MonthScreen({ view, paymentMethods, currentMonth, today, openNew
 
   // tira o ?novo=1 do endereço, para a folha não reabrir ao recarregar
   useEffect(() => {
-    if (openNew) window.history.replaceState(null, "", window.location.pathname);
-  }, [openNew]);
+    if (openNew) window.history.replaceState(null, "", window.location.pathname + query({ de }));
+  }, [openNew, de]);
 
   const s = useMemo(() => summarize(entries), [entries]);
   const accumulated = view.previousBalanceCents + s.balanceCents;
@@ -181,11 +187,21 @@ export function MonthScreen({ view, paymentMethods, currentMonth, today, openNew
           </Link>
         </header>
 
+      {people.length > 0 ? (
+        <OwnerPicker
+          people={people}
+          value={de ?? "nosso"}
+          onChange={(v) => router.push(`/mes/${view.month}${query({ de: v === "nosso" ? null : v })}`)}
+        />
+      ) : null}
+
         <div className="lg:grid lg:grid-cols-[22rem_minmax(0,1fr)] lg:items-start lg:gap-6">
           {/* dentro de uma conta/cartão, no celular, a lista vem logo no topo */}
         <div className={`lg:sticky lg:top-6 ${accountName ? "max-lg:hidden" : ""}`}>
             <section className="rounded-3xl bg-hero p-5 text-hero-ink">
-              <h2 className="text-sm text-hero-ink-2">Saldo do mês</h2>
+              <h2 className="text-sm text-hero-ink-2">
+              Saldo do mês{person ? ` · ${person.name}` : owner.kind === "todos" ? " · tudo" : ""}
+            </h2>
               <p className={`mt-0.5 text-4xl font-semibold tracking-tight ${s.balanceCents < 0 ? "text-hero-negative" : ""}`}>
                 {formatBRL(s.balanceCents)}
               </p>
@@ -220,9 +236,18 @@ export function MonthScreen({ view, paymentMethods, currentMonth, today, openNew
 
               <div className="mt-4 border-t border-hero-2 pt-3.5 text-sm">
                 <div className="flex justify-between gap-3">
-                  <span className="text-hero-ink-2">Saldo acumulado</span>
-                  <span className={`tabular font-semibold ${accumulated < 0 ? "text-hero-negative" : ""}`}>{formatBRL(accumulated)}</span>
+                  <span className="text-hero-ink-2">
+                    {person ? (accumulated < 0 ? `Você adiantou · ${person.name}` : `Com você · ${person.name}`) : "Saldo acumulado"}
+                  </span>
+                  <span className={`tabular font-semibold ${accumulated < 0 ? "text-hero-negative" : ""}`}>
+                    {formatBRL(person ? Math.abs(accumulated) : accumulated)}
+                  </span>
                 </div>
+                {person ? (
+                  <Link href={`/pessoas/${person.id}`} className="mt-2 inline-flex h-9 items-center text-sm font-semibold text-hero-accent">
+                    Ver extrato e acertar
+                  </Link>
+                ) : null}
                 {view.opening ? (
                   <p className="mt-0.5 text-xs text-hero-ink-2">
                     desde {monthShortLabel(view.opening.startMonth)}, começando com <span className="whitespace-nowrap">{formatBRL(view.opening.cents)}</span>
@@ -264,7 +289,7 @@ export function MonthScreen({ view, paymentMethods, currentMonth, today, openNew
 
             {accountName ? (
               <div className="card flex items-center gap-2 py-2 pr-4 pl-1">
-                <Link href={`/mes/${view.month}`} className="btn-icon shrink-0" aria-label="Voltar para todas">
+                <Link href={`/mes/${view.month}${query({ de })}`} className="btn-icon shrink-0" aria-label="Voltar para todas">
                   <IconChevronLeft />
                 </Link>
                 <span className="min-w-0 flex-1">
@@ -298,7 +323,7 @@ export function MonthScreen({ view, paymentMethods, currentMonth, today, openNew
                         name={r.name}
                         items={r.items}
                         overdueCount={r.items.filter(isOverdue).length}
-                        href={`/mes/${view.month}?conta=${r.id}`}
+                        href={`/mes/${view.month}${query({ de, conta: r.id })}`}
                       />
                     ) : (
                       <EntryRow
@@ -309,6 +334,7 @@ export function MonthScreen({ view, paymentMethods, currentMonth, today, openNew
                         onToggle={() => toggle(r.entry)}
                         onEdit={() => setSheet({ entry: r.entry })}
                         showAccount={!accountName}
+                        ownerBadge={owner.kind === "todos" ? r.entry.ownerName : null}
                       />
                     ),
                   )}
@@ -338,11 +364,37 @@ export function MonthScreen({ view, paymentMethods, currentMonth, today, openNew
           entry={sheet.entry}
           defaultType={tab}
           defaultPaymentMethodId={account}
+          people={people}
+          defaultOwnerId={defaultOwnerId(owner)}
           month={view.month}
           paymentMethods={paymentMethods}
           onClose={() => setSheet(null)}
         />
       ) : null}
+    </div>
+  );
+}
+
+/** Nosso | pessoas | Tudo. Com muitas pessoas, vira uma lista. */
+function OwnerPicker({ people, value, onChange }: { people: Person[]; value: string; onChange: (value: string) => void }) {
+  const options: [string, string][] = [["nosso", "Nosso"], ...people.map((p): [string, string] => [p.id, p.name]), ["todos", "Tudo"]];
+  if (people.length > 3) {
+    return (
+      <label className="mb-3 flex items-center gap-3 lg:mb-5 lg:max-w-sm">
+        <span className="text-sm font-medium text-ink-2">De quem</span>
+        <select className="field" value={value} onChange={(e) => onChange(e.target.value)}>
+          {options.map(([k, label]) => (
+            <option key={k} value={k}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  }
+  return (
+    <div className="mb-3 lg:mb-5 lg:max-w-sm">
+      <Segmented label="De quem" hideLabel value={value} onChange={onChange} options={options} />
     </div>
   );
 }
@@ -392,6 +444,7 @@ function EntryRow({
   onToggle,
   onEdit,
   showAccount,
+  ownerBadge,
 }: {
   entry: EntryView;
   overdue: boolean;
@@ -400,6 +453,8 @@ function EntryRow({
   onEdit: () => void;
   /** Dentro de uma conta/cartão o nome dela não se repete em cada linha. */
   showAccount: boolean;
+  /** Na visão "Tudo", de quem é o lançamento (null = nosso). */
+  ownerBadge: string | null;
 }) {
   const done = e.status === "PAID";
   const scheduled = e.status === "SCHEDULED";
@@ -439,7 +494,12 @@ function EntryRow({
       </button>
       <button onClick={onEdit} className="flex min-h-16 min-w-0 flex-1 items-center gap-3 py-2.5 pr-4 pl-1 text-left max-[359px]:gap-1.5 max-[359px]:pr-2">
         <span className="min-w-0 flex-1">
-          <span className={`block truncate font-medium ${done ? "text-ink-3" : ""}`}>{e.description}</span>
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className={`truncate font-medium ${done ? "text-ink-3" : ""}`}>{e.description}</span>
+            {ownerBadge ? (
+              <span className="shrink-0 rounded-full bg-surface-2 px-2 py-0.5 text-xs font-medium text-ink-2">{ownerBadge}</span>
+            ) : null}
+          </span>
           <span className="flex items-center gap-1 text-sm text-ink-3">
             {e.recurrenceRuleId ? (
               <>
@@ -451,6 +511,7 @@ function EntryRow({
               {when ? <span className={when.color ? `font-medium ${when.color}` : ""}>{when.text}</span> : null}
               {when && installment ? ", " : ""}
               {installment ? `parcela ${installment}` : null}
+              {e.isSettlement ? `${when || installment ? ", " : ""}acerto` : null}
             </span>
           </span>
         </span>

@@ -36,6 +36,7 @@ const baseFields = {
   amount,
   dueDay: z.coerce.number().int().min(1).max(31).nullable().optional(),
   paymentMethodId: z.string().max(40).nullable().optional(),
+  ownerId: z.string().max(40).nullable().optional(),
   status: z.enum(["PENDING", "SCHEDULED", "PAID"]),
   notes: z.string().trim().max(500).nullable().optional(),
 };
@@ -65,6 +66,13 @@ async function checkPaymentMethod(householdId: string, id: string | null | undef
   return pm;
 }
 
+async function checkOwner(householdId: string, id: string | null | undefined) {
+  if (!id) return null;
+  const p = await db.person.findFirst({ where: { id, householdId }, select: { id: true, name: true } });
+  if (!p) throw new Error("Pessoa inválida");
+  return p;
+}
+
 function done(): ActionResult {
   revalidatePath("/", "layout");
   return { ok: true };
@@ -76,8 +84,10 @@ export async function createEntry(raw: unknown): Promise<ActionResult> {
   if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
   const input = parsed.data;
   const paymentMethodId = (await checkPaymentMethod(user.householdId, input.paymentMethodId))?.id ?? null;
+  const owner = await checkOwner(user.householdId, input.ownerId);
+  const ownerId = owner?.id ?? null;
   const created = (how: string) => ({
-    title: `${user.name} lançou ${input.description}`,
+    title: `${user.name} lançou ${input.description}${owner ? ` (${owner.name})` : ""}`,
     detail: `${input.type === "INCOME" ? "Receita" : "Despesa"} de ${formatBRL(input.amount)}, ${how}`,
   });
   const common = {
@@ -86,6 +96,7 @@ export async function createEntry(raw: unknown): Promise<ActionResult> {
     description: input.description,
     dueDay: input.dueDay ?? null,
     paymentMethodId,
+    ownerId,
     notes: input.notes || null,
     createdById: user.id,
   };
@@ -126,6 +137,7 @@ export async function createEntry(raw: unknown): Promise<ActionResult> {
           startMonth: monthToDate(input.month),
           dueDay: common.dueDay,
           paymentMethodId,
+          ownerId,
         },
       });
       await tx.transaction.createMany({
@@ -160,6 +172,7 @@ export async function createEntry(raw: unknown): Promise<ActionResult> {
       amount: centsToDecimalString(input.amount),
       dueDay: common.dueDay,
       paymentMethodId,
+      ownerId,
       startMonth: monthToDate(input.month),
       endMonth: input.recurrenceEnd ? monthToDate(input.recurrenceEnd) : null,
     },
@@ -184,21 +197,22 @@ export async function createEntry(raw: unknown): Promise<ActionResult> {
 async function ownedTransaction(householdId: string, id: string) {
   const t = await db.transaction.findFirst({
     where: { id, householdId },
-    include: { paymentMethod: { select: { name: true } } },
+    include: { paymentMethod: { select: { name: true } }, owner: { select: { name: true } } },
   });
   if (!t) throw new Error("Lançamento não encontrado");
   return t;
 }
 
 /**
- * Lançamentos avulsos "iguais" a `t` nos meses seguintes: mesmo tipo e descrição, sem parcela nem fixo,
+ * Lançamentos avulsos "iguais" a `t` nos meses seguintes: mesmo tipo, descrição e dono, sem parcela nem fixo,
  * ainda não pagos. É o que "este e os próximos" alcança quando o lançamento não faz parte de uma série.
  */
-function followingTwins(t: { householdId: string; type: "INCOME" | "EXPENSE"; description: string; month: Date }) {
+function followingTwins(t: { householdId: string; type: "INCOME" | "EXPENSE"; description: string; month: Date; ownerId: string | null }) {
   return {
     householdId: t.householdId,
     type: t.type,
     description: t.description,
+    ownerId: t.ownerId,
     recurrenceRuleId: null,
     installmentPlanId: null,
     month: { gt: t.month },
@@ -223,10 +237,12 @@ export async function updateEntry(raw: unknown): Promise<ActionResult> {
   const t = await ownedTransaction(user.householdId, input.id);
   const paymentMethod = await checkPaymentMethod(user.householdId, input.paymentMethodId);
   const paymentMethodId = paymentMethod?.id ?? null;
+  const owner = await checkOwner(user.householdId, input.ownerId);
   const fields = {
     description: input.description,
     dueDay: input.dueDay ?? null,
     paymentMethodId,
+    ownerId: owner?.id ?? null,
   };
   const amountStr = centsToDecimalString(input.amount);
   const statusChanged = input.status !== t.status;
@@ -234,7 +250,7 @@ export async function updateEntry(raw: unknown): Promise<ActionResult> {
   if (input.scope === "future" && !andNext) return { ok: false, error: NOTHING_NEXT };
   const text = entryUpdateText(
     user.name,
-    { ...t, amountCents: toCents(t.amount), paymentMethodName: t.paymentMethod?.name ?? null },
+    { ...t, amountCents: toCents(t.amount), paymentMethodName: t.paymentMethod?.name ?? null, ownerName: t.owner?.name ?? null },
     {
       ...fields,
       type: input.type,
@@ -242,6 +258,7 @@ export async function updateEntry(raw: unknown): Promise<ActionResult> {
       status: input.status,
       notes: input.notes || null,
       paymentMethodName: paymentMethod?.name ?? null,
+      ownerName: owner?.name ?? null,
     },
     andNext ? "Vale também para os próximos meses" : null,
   );
@@ -275,7 +292,7 @@ export async function updateEntry(raw: unknown): Promise<ActionResult> {
     } else if (t.installmentPlanId && t.installmentNumber) {
       await tx.installmentPlan.update({
         where: { id: t.installmentPlanId },
-        data: { description: fields.description, dueDay: fields.dueDay, paymentMethodId },
+        data: { description: fields.description, dueDay: fields.dueDay, paymentMethodId, ownerId: fields.ownerId },
       });
       await tx.transaction.updateMany({
         where: {

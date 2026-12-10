@@ -2,11 +2,12 @@ import type { Metadata } from "next";
 import { PageHeader, SectionTitle } from "@/components/ui";
 import { requireUser } from "@/lib/auth/require-user";
 import { db } from "@/lib/db";
-import { getOpeningBalance, getPaymentMethods } from "@/lib/finance";
+import { getOpeningBalance, getPaymentMethods, getPeople } from "@/lib/finance";
 import { currentMonthKey } from "@/lib/month";
 import { logoutAction } from "../../login/actions";
 import { pushConfig } from "@/lib/push";
 import { OpeningBalanceSetting } from "./opening-balance-form";
+import { People } from "./people-forms";
 import { PushCard } from "./push-card";
 import { PasswordSetting, PaymentMethods, SessionsList } from "./settings-forms";
 
@@ -21,7 +22,7 @@ function describeAgent(ua: string | null): string {
 
 export default async function SettingsPage() {
   const user = await requireUser();
-  const [methods, usage, sessions, members, opening, push] = await Promise.all([
+  const [methods, usage, sessions, members, opening, push, people, ownerUsage] = await Promise.all([
     getPaymentMethods(user.householdId, true),
     db.transaction.groupBy({
       by: ["paymentMethodId"],
@@ -40,7 +41,14 @@ export default async function SettingsPage() {
       orderBy: { createdAt: "desc" },
       select: { notifyDue: true, notifyChanges: true },
     }),
+    getPeople(user.householdId),
+    db.transaction.groupBy({
+      by: ["ownerId"],
+      where: { householdId: user.householdId, ownerId: { not: null } },
+      _count: { _all: true },
+    }),
   ]);
+  const entriesOfPerson = new Map(ownerUsage.map((u) => [u.ownerId, u._count._all]));
   const entriesOf = new Map(usage.map((u) => [u.paymentMethodId, u._count._all]));
   const fmt = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" });
 
@@ -53,6 +61,16 @@ export default async function SettingsPage() {
           <section>
             <SectionTitle>Contas e cartões</SectionTitle>
             <PaymentMethods methods={methods.map((m) => ({ ...m, entries: entriesOf.get(m.id) ?? 0 }))} />
+          </section>
+
+          <section>
+            <SectionTitle>Pessoas que você controla</SectionTitle>
+            <People people={people.map((p) => ({ ...p, entries: entriesOfPerson.get(p.id) ?? 0 }))} />
+            {people.length === 0 ? (
+              <p className="mt-2 px-1 text-sm text-ink-3">
+                Para separar o dinheiro de alguém que passa pelas suas contas, como o aluguel e as contas da sua mãe.
+              </p>
+            ) : null}
           </section>
 
           <section>

@@ -150,3 +150,63 @@ export async function logoutOtherDevices(): Promise<ActionResult> {
   revalidatePath("/ajustes");
   return { ok: true };
 }
+
+const PersonInput = z.object({
+  id: z.string().max(40).optional(),
+  name: z.string().trim().min(1, "Informe o nome").max(40),
+});
+
+/** Pessoa de fora da família cujo dinheiro é controlado aqui (ex.: "Mãe"). */
+export async function savePerson(raw: unknown): Promise<ActionResult> {
+  const user = await requireUser();
+  const parsed = PersonInput.safeParse(raw);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Dados inválidos" };
+  const { id, name } = parsed.data;
+  const clash = await db.person.findFirst({
+    where: { householdId: user.householdId, name, ...(id ? { id: { not: id } } : {}) },
+  });
+  if (clash) return { ok: false, error: "Já existe alguém com esse nome" };
+  if (id) {
+    const own = await db.person.findFirst({ where: { id, householdId: user.householdId } });
+    if (!own) return { ok: false, error: "Pessoa não encontrada" };
+    if (own.name === name) return { ok: true };
+    await db.$transaction(async (tx) => {
+      await tx.person.update({ where: { id }, data: { name } });
+      await notifyChange(tx, user, { text: { title: `${user.name} renomeou ${own.name} para ${name}`, detail: null } });
+    });
+  } else {
+    await db.$transaction(async (tx) => {
+      await tx.person.create({ data: { householdId: user.householdId, name } });
+      await notifyChange(tx, user, { text: { title: `${user.name} adicionou ${name} às pessoas controladas`, detail: null } });
+    });
+  }
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/** Só sai quem não tem lançamentos, fixos nem parcelamentos: nada dela vira "nosso" sem querer. */
+export async function deletePerson(raw: unknown): Promise<ActionResult> {
+  const user = await requireUser();
+  const parsed = z.object({ id: z.string().max(40) }).safeParse(raw);
+  if (!parsed.success) return { ok: false, error: "Dados inválidos" };
+  const own = await db.person.findFirst({ where: { id: parsed.data.id, householdId: user.householdId } });
+  if (!own) return { ok: false, error: "Pessoa não encontrada" };
+  const [entries, rules, plans] = await Promise.all([
+    db.transaction.count({ where: { ownerId: own.id } }),
+    db.recurrenceRule.count({ where: { ownerId: own.id } }),
+    db.installmentPlan.count({ where: { ownerId: own.id } }),
+  ]);
+  if (entries + rules + plans > 0) {
+    return {
+      ok: false,
+      error: `${own.name} ainda tem ${entries} lançamento(s). Exclua-os ou passe-os para "Nosso" antes de excluir.`,
+    };
+  }
+  await db.$transaction(async (tx) => {
+    const { count } = await tx.person.deleteMany({ where: { id: own.id, householdId: user.householdId } });
+    if (count === 0) return;
+    await notifyChange(tx, user, { text: { title: `${user.name} excluiu ${own.name} das pessoas controladas`, detail: null } });
+  });
+  revalidatePath("/", "layout");
+  return { ok: true };
+}

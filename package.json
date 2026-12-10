@@ -13,6 +13,7 @@
     "db:status": "prisma migrate status",
     "import:planilha": "tsx scripts/import-planilha.ts",
     "push:keys": "tsx scripts/push-keys.ts",
+    "owner:tag": "tsx scripts/tag-owner.ts",
     "user:create": "tsx scripts/users.ts create",
     "user:password": "tsx scripts/users.ts password",
     "user:list": "tsx scripts/users.ts list",

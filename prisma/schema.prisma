@@ -85,6 +85,7 @@ model Household {
   installmentPlans InstallmentPlan[]
   recurrenceRules  RecurrenceRule[]
   notifications    Notification[]
+  people           Person[]
 }
 
 model HouseholdMember {
@@ -120,6 +121,22 @@ model PaymentMethod {
   type        PaymentMethodType @default(OUTRO)
   active      Boolean           @default(true)
   createdAt   DateTime          @default(now())
+
+  household        Household         @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  transactions     Transaction[]
+  installmentPlans InstallmentPlan[]
+  recurrenceRules  RecurrenceRule[]
+
+  @@unique([householdId, name])
+}
+
+/// Alguém de fora da família cujo dinheiro é controlado aqui (ex.: "Mãe").
+/// Lançamentos sem pessoa são "Nosso".
+model Person {
+  id          String   @id @default(cuid())
+  householdId String
+  name        String
+  createdAt   DateTime @default(now())
 
   household        Household         @relation(fields: [householdId], references: [id], onDelete: Cascade)
   transactions     Transaction[]
@@ -176,6 +193,10 @@ model Transaction {
   installmentPlanId String?
   installmentNumber Int?
   recurrenceRuleId  String?
+  /// De quem é (nulo = "Nosso").
+  ownerId           String?
+  /// Acerto com a pessoa: repasse (despesa dela) ou reembolso (receita dela). Fica fora de entradas/saídas.
+  isSettlement      Boolean           @default(false)
   /// Chave da importação da planilha (ex.: "xlsx:2021-01:R5:D"), para reimportar sem duplicar.
   importKey         String?
   createdById       String?
@@ -188,11 +209,13 @@ model Transaction {
   installmentPlan InstallmentPlan? @relation(fields: [installmentPlanId], references: [id], onDelete: Cascade)
   recurrenceRule  RecurrenceRule?  @relation(fields: [recurrenceRuleId], references: [id], onDelete: SetNull)
   createdBy       User?            @relation("TransactionCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  owner           Person?          @relation(fields: [ownerId], references: [id], onDelete: Restrict)
 
   @@unique([householdId, importKey])
   @@unique([recurrenceRuleId, month])
   @@unique([installmentPlanId, installmentNumber])
   @@index([householdId, month])
+  @@index([householdId, ownerId, month])
 }
 
 model InstallmentPlan {
@@ -206,10 +229,12 @@ model InstallmentPlan {
   startMonth        DateTime        @db.Date
   dueDay            Int?            @db.TinyInt
   paymentMethodId   String?
+  ownerId           String?
   createdAt         DateTime        @default(now())
 
   household     Household      @relation(fields: [householdId], references: [id], onDelete: Cascade)
   paymentMethod PaymentMethod? @relation(fields: [paymentMethodId], references: [id], onDelete: SetNull)
+  owner         Person?        @relation(fields: [ownerId], references: [id], onDelete: Restrict)
   transactions  Transaction[]
 
   @@index([householdId])
@@ -229,10 +254,12 @@ model RecurrenceRule {
   endMonth        DateTime?       @db.Date
   /// Até que mês os lançamentos já foram gerados. Lançamentos apagados não voltam.
   generatedUntil  DateTime?       @db.Date
+  ownerId         String?
   createdAt       DateTime        @default(now())
 
   household     Household      @relation(fields: [householdId], references: [id], onDelete: Cascade)
   paymentMethod PaymentMethod? @relation(fields: [paymentMethodId], references: [id], onDelete: SetNull)
+  owner         Person?        @relation(fields: [ownerId], references: [id], onDelete: Restrict)
   transactions  Transaction[]
 
   @@index([householdId])

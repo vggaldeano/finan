@@ -2,6 +2,7 @@ import "server-only";
 import { openingFor, summarize, type MonthSummary, type OpeningBalance } from "./balance";
 import { db } from "./db";
 import { toCents } from "./money";
+import { ownerWhere, type OwnerFilter } from "./owner";
 import {
   addMonths,
   compareMonths,
@@ -28,6 +29,11 @@ export type EntryView = {
   paymentMethodName: string | null;
   installment: { planId: string; number: number; total: number } | null;
   recurrenceRuleId: string | null;
+  /** De quem é (null = nosso). */
+  ownerId: string | null;
+  ownerName: string | null;
+  /** Acerto com a pessoa (repasse ou reembolso). */
+  isSettlement: boolean;
 };
 
 /** Mês até onde as recorrências devem existir quando se olha para `month`. */
@@ -62,6 +68,7 @@ export async function ensureRecurrences(householdId: string, upTo: MonthKey): Pr
           month: monthToDate(m),
           dueDay: rule.dueDay,
           paymentMethodId: rule.paymentMethodId,
+          ownerId: rule.ownerId,
           recurrenceRuleId: rule.id,
         })),
         skipDuplicates: true,
@@ -93,23 +100,26 @@ export async function getOpeningBalance(householdId: string): Promise<OpeningBal
     : null;
 }
 
-export async function getMonthView(householdId: string, month: MonthKey): Promise<MonthView> {
+export async function getMonthView(householdId: string, month: MonthKey, owner: OwnerFilter): Promise<MonthView> {
   await ensureRecurrences(householdId, recurrenceHorizon(month));
   const monthDate = monthToDate(month);
-  const opening = openingFor(month, await getOpeningBalance(householdId));
+  // o saldo inicial de Ajustes é o nosso: o de uma pessoa começa do zero
+  const opening = owner.kind === "pessoa" ? null : openingFor(month, await getOpeningBalance(householdId));
+  const whose = ownerWhere(owner);
 
   const [rows, before] = await Promise.all([
     db.transaction.findMany({
-      where: { householdId, month: monthDate },
+      where: { householdId, month: monthDate, ...whose },
       include: {
         paymentMethod: { select: { name: true } },
+        owner: { select: { name: true } },
         installmentPlan: { select: { totalInstallments: true } },
       },
       orderBy: [{ dueDay: "asc" }, { createdAt: "asc" }],
     }),
     db.transaction.groupBy({
       by: ["type"],
-      where: { householdId, month: { lt: monthDate, ...(opening ? { gte: monthToDate(opening.startMonth) } : {}) } },
+      where: { householdId, ...whose, month: { lt: monthDate, ...(opening ? { gte: monthToDate(opening.startMonth) } : {}) } },
       _sum: { amount: true },
     }),
   ]);
@@ -130,6 +140,9 @@ export async function getMonthView(householdId: string, month: MonthKey): Promis
         ? { planId: t.installmentPlanId, number: t.installmentNumber, total: t.installmentPlan.totalInstallments }
         : null,
     recurrenceRuleId: t.recurrenceRuleId,
+    ownerId: t.ownerId,
+    ownerName: t.owner?.name ?? null,
+    isSettlement: t.isSettlement,
   }));
 
   const summary = summarize(entries.map((e) => ({ month, type: e.type, status: e.status, amountCents: e.amountCents })));
@@ -153,4 +166,9 @@ export async function getPaymentMethods(householdId: string, includeInactive = f
     orderBy: { name: "asc" },
     select: { id: true, name: true, type: true, active: true },
   });
+}
+
+/** Pessoas de fora da família cujo dinheiro é controlado aqui (ex.: "Mãe"). */
+export async function getPeople(householdId: string) {
+  return db.person.findMany({ where: { householdId }, orderBy: { name: "asc" }, select: { id: true, name: true } });
 }
