@@ -17,7 +17,7 @@ Schema: `prisma/schema.prisma`. Valores em `Decimal(12,2)`; o mês de competênc
   seguinte" grava dois acertos sem conta: uma receita dela no mês fechado e uma despesa dela no seguinte, que se anulam
 - **Category** — opcional, para relatórios futuros
 - **Transaction** — receitas e despesas (tipo, valor, mês, dia, status Pendente/Agendado/Pago,
-  conta, parcela n/N, recorrência, `importKey` da planilha)
+  conta, parcela n/N, recorrência, `importKey` da antiga importação da planilha, hoje sem uso)
 - **InstallmentPlan** — compra parcelada; ao criar, gera uma Transaction por parcela
 - **RecurrenceRule** — lançamento fixo mensal; `generatedUntil` registra até onde já gerou, para um
   lançamento apagado não voltar

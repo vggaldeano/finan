@@ -20,5 +20,4 @@
 - `src/components/` — navegação (`app-nav`), folha modal sobre `<dialog>` (`sheet`), campos e títulos (`ui`), ícones
 - `src/app/login/` — tela e ações de login
 - `src/lib/` — regras de domínio (`month`, `money`, `schedule`, `balance`, `finance`) e `auth/`
-- `src/lib/planilha/` — leitura da planilha antiga
-- `scripts/` — `users.ts` (contas) e `import-planilha.ts` (importação)
+- `scripts/` — `users.ts` (contas)

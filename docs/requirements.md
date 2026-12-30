@@ -15,7 +15,8 @@ Referência: planilha "Orçamento Familiar v2" (um bloco por mês com receitas, 
 5. **Relatórios** — receitas × despesas e saldo por mês (6/12/24 meses) ou por ano; tocar ou arrastar no gráfico de saldo
    escolhe um mês, com atalho para abri-lo; despesas por
    conta/cartão; tabela com os mesmos números.
-6. **Importação** — histórico da planilha (jan/2021–dez/2026) com conferência mês a mês.
+6. **Importação** — histórico da planilha (jan/2021–dez/2026) com conferência mês a mês. Feita e encerrada:
+   o importador foi removido em 30/12/2026 (está no histórico do Git).
 7. **Notificações** — sino com o número de não lidas; lista guardada por 90 dias com as contas que vencem hoje e
    amanhã, as alterações feitas pela outra pessoa e os meses de uma pessoa (ex.: Mãe) prontos para acertar.
    Tocar marca como lida; cada pessoa tem as próprias marcas.

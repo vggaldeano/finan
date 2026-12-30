@@ -21,13 +21,6 @@ npm run user:list
 npm run user:unlock -- <usuario>
 ```
 
-## Importar a planilha antiga
-```
-npm run import:planilha -- "<arquivo.xlsx>" --dry-run                 # só confere
-npm run import:planilha -- "<arquivo.xlsx>" --household <id-do-orcamento>
-```
-O id do orçamento aparece no `user:create` e no `user:list`.
-
 ## Testes
 ```
 npm test

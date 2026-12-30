@@ -6,7 +6,7 @@
 5. ✅ Parcelamentos e recorrências
 6. ✅ Tela do mês (mobile), relatórios, ajustes
 7. ✅ PWA (manifest, ícones, service worker)
-8. ✅ Importador da planilha (72 meses conferidos)
+8. ✅ Importador da planilha (72 meses conferidos); removido em 30/12/2026, depois que o histórico foi apagado
 9. ✅ Usuários criados. O histórico da planilha (1.540 lançamentos) foi importado e apagado em 03/12/2026,
    com cópia guardada fora do repositório; desde então os lançamentos são feitos no próprio app
 10. ✅ Publicado na Hostinger (https://finan.facilo.com.br)
