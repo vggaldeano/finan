@@ -7,7 +7,8 @@
 6. ✅ Tela do mês (mobile), relatórios, ajustes
 7. ✅ PWA (manifest, ícones, service worker)
 8. ✅ Importador da planilha (72 meses conferidos)
-9. ✅ Usuários criados e histórico importado (1.540 lançamentos, 63 parcelamentos)
+9. ✅ Usuários criados. O histórico da planilha (1.540 lançamentos) foi importado e apagado em 03/12/2026,
+   com cópia guardada fora do repositório; desde então os lançamentos são feitos no próprio app
 10. ✅ Publicado na Hostinger (https://finan.facilo.com.br)
 11. ✅ Edição visível, saldo inicial, sino de notificações e avisos no celular
     (no ar falta: chaves VAPID e `CRON_SECRET` no hPanel e o cron diário; veja "Avisos no celular")
