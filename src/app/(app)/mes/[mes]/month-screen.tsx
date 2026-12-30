@@ -84,7 +84,10 @@ export function MonthScreen({ view, paymentMethods, currentMonth, today, openNew
     if (openNew) window.history.replaceState(null, "", window.location.pathname + query({ de }));
   }, [openNew, de]);
 
-  const s = useMemo(() => summarize(entries), [entries]);
+  // na tela de uma pessoa, repasses e reembolsos ficam na lista mas fora dos totais e da linha do mês:
+  // os totais mostram só o dinheiro dela que entrou e as contas dela
+  const counted = useMemo(() => (person ? entries.filter((e) => !e.isSettlement) : entries), [entries, person]);
+  const s = useMemo(() => summarize(counted), [counted]);
   const accumulated = view.previousBalanceCents + s.balanceCents;
   // o bloco escuro acompanha a lista: despesas ou receitas
   const progress =
@@ -105,20 +108,24 @@ export function MonthScreen({ view, paymentMethods, currentMonth, today, openNew
     e.status !== "PAID" && (isPastMonth || (isCurrentMonth && e.dueDay !== null && e.dueDay < today));
 
   const list = entries.filter((e) => e.type === tab);
+  const lineItems = counted.filter((e) => e.type === tab);
   const accountName = account ? (paymentMethods.find((p) => p.id === account)?.name ?? null) : null;
   const shown = account ? list.filter((e) => e.paymentMethodId === account) : list;
+  // na tela de uma pessoa, os acertos vão para um grupo próprio, sem se juntar às contas dela
+  const settlementRows = person ? shown.filter((e) => e.isSettlement) : [];
+  const regular = person ? shown.filter((e) => !e.isSettlement) : shown;
 
   // fora de uma conta/cartão, as despesas de cada um (duas ou mais) viram uma linha só
   const bundles = new Map<string, EntryView[]>();
   if (!account && tab === "EXPENSE") {
-    for (const e of shown) {
+    for (const e of regular) {
       if (!e.paymentMethodId) continue;
       bundles.set(e.paymentMethodId, [...(bundles.get(e.paymentMethodId) ?? []), e]);
     }
     for (const [id, items] of bundles) if (items.length < 2) bundles.delete(id);
   }
   const rows: Row[] = [
-    ...shown.filter((e) => !e.paymentMethodId || !bundles.has(e.paymentMethodId)).map((entry) => ({ kind: "entry" as const, entry })),
+    ...regular.filter((e) => !e.paymentMethodId || !bundles.has(e.paymentMethodId)).map((entry) => ({ kind: "entry" as const, entry })),
     ...[...bundles].map(([id, items]) => ({ kind: "account" as const, id, name: items[0].paymentMethodName ?? "Conta", items })),
   ];
   // o grupo de uma conta/cartão: vencida se algo venceu, paga quando tudo foi pago
@@ -138,6 +145,7 @@ export function MonthScreen({ view, paymentMethods, currentMonth, today, openNew
     { title: tab === "EXPENSE" ? "Vencidas" : "Atrasadas", rows: rowsIn("overdue") },
     { title: tab === "EXPENSE" ? "A pagar" : "A receber", rows: rowsIn("open") },
     { title: tab === "EXPENSE" ? "Pagas" : "Recebidas", rows: rowsIn("paid") },
+    { title: "Acertos", rows: settlementRows.map((entry) => ({ kind: "entry" as const, entry })) },
   ].filter((g) => g.rows.length > 0);
   const rowsTotal = (list: Row[]) => list.reduce((acc, r) => acc + (r.kind === "entry" ? r.entry.amountCents : sum(r.items)), 0);
   const accountTotal = sum(shown);
@@ -218,13 +226,13 @@ export function MonthScreen({ view, paymentMethods, currentMonth, today, openNew
                 </>
               )}
 
-              {list.length > 0 ? (
+              {lineItems.length > 0 ? (
                 <div className="mt-4">
                   <MonthLine
                     month={view.month}
                     today={isCurrentMonth ? today : null}
                     label={progress.lineLabel}
-                    items={list.map((e) => ({
+                    items={lineItems.map((e) => ({
                       dueDay: e.dueDay,
                       amountCents: e.amountCents,
                       done: e.status === "PAID",
