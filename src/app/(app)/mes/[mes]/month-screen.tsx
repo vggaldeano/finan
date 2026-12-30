@@ -16,6 +16,9 @@ import { EntrySheet, type PaymentOption } from "./entry-sheet";
 import { MonthLine } from "./month-line";
 import { MonthPicker } from "./month-picker";
 import { useMonthSwipe } from "./use-month-swipe";
+import { PersonClosingFoot, PersonClosingHead } from "./person-closing";
+import { SettleActions } from "../../pessoas/[id]/settle-sheet";
+import { monthClosing } from "@/lib/person-month";
 
 type Props = {
   view: MonthView;
@@ -92,6 +95,9 @@ export function MonthScreen({ view, paymentMethods, currentMonth, today, openNew
   const missingCents = progress.total - progress.done;
 
   const isPastMonth = compareMonths(view.month, currentMonth) < 0;
+  const isFutureMonth = compareMonths(view.month, currentMonth) > 0;
+  // acerto do mês com a pessoa: segue as mudanças de situação na hora, como o resto da tela
+  const closing = useMemo(() => monthClosing(entries), [entries]);
   const isCurrentMonth = view.month === currentMonth;
   const { year, month } = parseMonthKey(view.month);
 
@@ -199,12 +205,18 @@ export function MonthScreen({ view, paymentMethods, currentMonth, today, openNew
           {/* dentro de uma conta/cartão, no celular, a lista vem logo no topo */}
         <div className={`lg:sticky lg:top-6 ${accountName ? "max-lg:hidden" : ""}`}>
             <section className="rounded-3xl bg-hero p-5 text-hero-ink">
-              <h2 className="text-sm text-hero-ink-2">
-              Saldo do mês{person ? ` · ${person.name}` : owner.kind === "todos" ? " · tudo" : ""}
+              {person ? (
+                <PersonClosingHead personId={person.id} personName={person.name} month={view.month} closing={closing} future={isFutureMonth} />
+              ) : (
+                <>
+<h2 className="text-sm text-hero-ink-2">
+              Saldo do mês{owner.kind === "todos" ? " · tudo" : ""}
             </h2>
               <p className={`mt-0.5 text-4xl font-semibold tracking-tight ${s.balanceCents < 0 ? "text-hero-negative" : ""}`}>
                 {formatBRL(s.balanceCents)}
               </p>
+                </>
+              )}
 
               {list.length > 0 ? (
                 <div className="mt-4">
@@ -234,27 +246,38 @@ export function MonthScreen({ view, paymentMethods, currentMonth, today, openNew
                 </div>
               ) : null}
 
+              {person ? (
+                <PersonClosingFoot personId={person.id} personName={person.name} previousDoneCents={view.personPreviousDoneCents} />
+              ) : (
               <div className="mt-4 border-t border-hero-2 pt-3.5 text-sm">
                 <div className="flex justify-between gap-3">
                   <span className="text-hero-ink-2">
-                    {person ? (accumulated < 0 ? `Você adiantou · ${person.name}` : `Com você · ${person.name}`) : "Saldo acumulado"}
+                    Saldo acumulado
                   </span>
                   <span className={`tabular font-semibold ${accumulated < 0 ? "text-hero-negative" : ""}`}>
-                    {formatBRL(person ? Math.abs(accumulated) : accumulated)}
+                    {formatBRL(accumulated)}
                   </span>
                 </div>
-                {person ? (
-                  <Link href={`/pessoas/${person.id}`} className="mt-2 inline-flex h-9 items-center text-sm font-semibold text-hero-accent">
-                    Ver extrato e acertar
-                  </Link>
-                ) : null}
                 {view.opening ? (
                   <p className="mt-0.5 text-xs text-hero-ink-2">
                     desde {monthShortLabel(view.opening.startMonth)}, começando com <span className="whitespace-nowrap">{formatBRL(view.opening.cents)}</span>
                   </p>
                 ) : null}
               </div>
+              )}
             </section>
+            {person && !isFutureMonth ? (
+              <div className="mt-3">
+                <SettleActions
+                  personId={person.id}
+                  personName={person.name}
+                  month={view.month}
+                  doneCents={closing.doneCents}
+                  openCount={closing.openCount}
+                  paymentMethods={paymentMethods}
+                />
+              </div>
+            ) : null}
 
             <div className="mt-3 grid grid-cols-2 gap-3" role="group" aria-label="O que mostrar na lista">
               {(

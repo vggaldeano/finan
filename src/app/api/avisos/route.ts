@@ -32,7 +32,18 @@ export async function POST(request: Request) {
       const when = dueWhen({ ...t, month: dateToMonthKey(t.month) }, dates);
       if (when) names[when].push(t.description);
     }
-    const payload = duePayload(names.today, names.tomorrow);
+    // acertos de pessoas que apareceram no sino nas últimas 24h; o título não leva valores
+    const settlements = await db.notification.findMany({
+      where: { householdId, type: "SETTLEMENT", readAt: null, createdAt: { gte: new Date(now.getTime() - 864e5) } },
+      select: { title: true },
+      distinct: ["title"],
+      orderBy: { title: "asc" },
+    });
+    const payload = duePayload(
+      names.today,
+      names.tomorrow,
+      settlements.map((n) => n.title),
+    );
     if (!payload) continue;
 
     const targets = await db.pushSubscription.findMany({

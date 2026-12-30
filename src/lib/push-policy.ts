@@ -36,14 +36,24 @@ function listNames(names: string[]): string {
 }
 
 /** Aviso das 8h. Sem valores em R$: aparece na tela bloqueada. */
-export function duePayload(today: string[], tomorrow: string[]): PushPayload | null {
+/** `settlements`: títulos dos avisos de acerto novos (ex.: "Mãe: acerto de janeiro"), já sem valores. */
+export function duePayload(today: string[], tomorrow: string[], settlements: string[] = []): PushPayload | null {
   const total = today.length + tomorrow.length;
-  if (total === 0) return null;
+  if (total === 0 && settlements.length === 0) return null;
   const lines = [
     ...(today.length ? [`Hoje: ${listNames(today)}`] : []),
     ...(tomorrow.length ? [`Amanhã: ${listNames(tomorrow)}`] : []),
+    ...settlements.slice(0, 3),
   ];
-  return { title: total === 1 ? "1 conta a vencer" : `${total} contas a vencer`, body: lines.join("\n"), tag: "vencimentos" };
+  const title =
+    total === 0
+      ? settlements.length === 1
+        ? "Mês pronto para acertar"
+        : "Meses prontos para acertar"
+      : total === 1
+        ? "1 conta a vencer"
+        : `${total} contas a vencer`;
+  return { title, body: lines.join("\n"), tag: "vencimentos" };
 }
 
 /** Várias alterações seguidas viram um aviso só. `titles` nunca leva valores. */

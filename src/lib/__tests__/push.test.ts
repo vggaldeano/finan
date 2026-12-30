@@ -34,6 +34,16 @@ describe("avisos no celular", () => {
       body: "Hoje: A, B, C, D e mais 2\nAmanhã: G",
     });
   });
+  it("inclui os acertos de pessoas, sem valores", () => {
+    expect(duePayload([], [], ["Mãe: acerto de janeiro"])).toMatchObject({
+      title: "Mês pronto para acertar",
+      body: "Mãe: acerto de janeiro",
+    });
+    expect(duePayload(["Energia"], [], ["Mãe: acerto de janeiro"])).toMatchObject({
+      title: "1 conta a vencer",
+      body: "Hoje: Energia\nMãe: acerto de janeiro",
+    });
+  });
   it("junta várias alterações", () => {
     expect(changesPayload("Tati", ["Tati editou Escola"]).body).toBe("Tati editou Escola");
     expect(changesPayload("Tati", ["a", "b", "c"]).body).toBe("Tati fez 3 alterações");

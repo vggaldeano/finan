@@ -7,12 +7,14 @@ Schema: `prisma/schema.prisma`. Valores em `Decimal(12,2)`; o mês de competênc
 - **Household / HouseholdMember** — o orçamento da família e quem participa dele; `balanceStartMonth` e
   `openingBalance` recomeçam o saldo acumulado em um mês
 - **PushSubscription** — aparelho que recebe avisos; ligado à Session, então sair da conta encerra os avisos
-- **Notification** — sino: uma linha por destinatário, com texto pronto, `readAt` e `dedupeKey` (vencimentos)
+- **Notification** — sino: uma linha por destinatário, com texto pronto, `readAt` e `dedupeKey` (vencimentos e acertos:
+  `acerto:{pessoa}:{mês}:{valor}:{usuário}`)
 - **PaymentMethod** — contas e cartões (Nubank, Itaú, …)
 - **Person** — alguém de fora da família cujo dinheiro passa pelas nossas contas (ex.: "Mãe"). Transaction,
   InstallmentPlan e RecurrenceRule têm `ownerId` (nulo = "Nosso"); só se exclui uma pessoa sem lançamentos.
   `Transaction.isSettlement` marca os acertos com ela (repasse = despesa dela; reembolso = receita dela),
-  que ficam fora de entradas, saídas e relatórios
+  que ficam fora de entradas, saídas e relatórios. O acerto fica no mês que ele fecha. "Passar a falta para o mês
+  seguinte" grava dois acertos sem conta: uma receita dela no mês fechado e uma despesa dela no seguinte, que se anulam
 - **Category** — opcional, para relatórios futuros
 - **Transaction** — receitas e despesas (tipo, valor, mês, dia, status Pendente/Agendado/Pago,
   conta, parcela n/N, recorrência, `importKey` da planilha)

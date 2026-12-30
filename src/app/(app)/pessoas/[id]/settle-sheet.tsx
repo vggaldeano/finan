@@ -5,32 +5,110 @@ import { useState, useTransition } from "react";
 import { Sheet } from "@/components/sheet";
 import { Field } from "@/components/ui";
 import { formatBRL } from "@/lib/money";
+import { addMonths, type MonthKey } from "@/lib/month";
+import { monthName } from "@/lib/person-month";
 import { settlePerson } from "../actions";
+
+type Mode = "repasse" | "reembolso" | "carry";
 
 type Props = {
   personId: string;
   personName: string;
-  /** EXPENSE = repasse para a pessoa; INCOME = reembolso dela. */
-  type: "INCOME" | "EXPENSE";
-  amountCents: number;
+  month: MonthKey;
+  /** Saldo do mês só com o que já aconteceu: positivo = devolver a ela; negativo = cobrar dela. */
+  doneCents: number;
+  /** Entradas e saídas do mês ainda em aberto: o acerto agora não as considera. */
+  openCount: number;
   paymentMethods: { id: string; name: string }[];
 };
 
-/** Botão "Registrar acerto" e a folha que grava o repasse ou o reembolso. */
-export function SettleButton({ personId, personName, type, amountCents, paymentMethods }: Props) {
-  const [open, setOpen] = useState(false);
+/** Botões do acerto do mês: devolver (sobrou), ou cobrar / passar para o mês seguinte (faltou). */
+export function SettleActions({ personId, personName, month, doneCents, openCount, paymentMethods }: Props) {
+  const [mode, setMode] = useState<Mode | null>(null);
+  if (doneCents === 0) return null;
+  const next = monthName(addMonths(month, 1)).replace(/ de \d+$/, "");
+  return (
+    <>
+      {doneCents > 0 ? (
+        <button type="button" onClick={() => setMode("repasse")} aria-haspopup="dialog" className="btn-primary w-full">
+          Devolver para {personName}
+        </button>
+      ) : (
+        <div className="flex flex-col gap-2">
+          <button type="button" onClick={() => setMode("reembolso")} aria-haspopup="dialog" className="btn-primary w-full">
+            Cobrar de {personName}
+          </button>
+          <button type="button" onClick={() => setMode("carry")} aria-haspopup="dialog" className="btn-secondary w-full bg-surface">
+            Passar para {next}
+          </button>
+        </div>
+      )}
+      {mode ? (
+        <SettleSheet
+          mode={mode}
+          personId={personId}
+          personName={personName}
+          month={month}
+          amountCents={Math.abs(doneCents)}
+          openCount={openCount}
+          paymentMethods={paymentMethods}
+          onClose={() => setMode(null)}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function SettleSheet({
+  mode,
+  personId,
+  personName,
+  month,
+  amountCents,
+  openCount,
+  paymentMethods,
+  onClose,
+}: Omit<Props, "doneCents"> & { mode: Mode; amountCents: number; onClose: () => void }) {
   const [amount, setAmount] = useState((amountCents / 100).toFixed(2).replace(".", ","));
   const [paymentMethodId, setPaymentMethodId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  const repasse = type === "EXPENSE";
+  const label = monthName(month);
+  const nextLabel = monthName(addMonths(month, 1));
+
+  const text = {
+    repasse: {
+      title: `Devolver para ${personName}`,
+      body: `Grava, já pago hoje, o repasse de ${label}. O mês fica acertado.`,
+      account: "Saiu de qual conta",
+      submit: "Registrar repasse",
+    },
+    reembolso: {
+      title: `Receber de ${personName}`,
+      body: `Use quando ${personName} te devolver o que faltou em ${label}. Grava como recebido hoje, e o mês fica acertado.`,
+      account: "Entrou em qual conta",
+      submit: "Registrar recebimento",
+    },
+    carry: {
+      title: `Passar para ${nextLabel.replace(/ de \d+$/, "")}`,
+      body: `A falta de ${formatBRL(amountCents)} de ${label} fica acertada agora e sai do que sobrar em ${nextLabel}. Nenhum dinheiro se move.`,
+      account: null,
+      submit: `Passar para ${nextLabel.replace(/ de \d+$/, "")}`,
+    },
+  }[mode];
 
   function save() {
     setError(null);
     startTransition(async () => {
       try {
-        const r = await settlePerson({ personId, amount, paymentMethodId: paymentMethodId || null });
-        if (r.ok) setOpen(false);
+        const r = await settlePerson({
+          personId,
+          month,
+          kind: mode === "carry" ? "carry" : "settle",
+          amount: mode === "carry" ? (amountCents / 100).toFixed(2) : amount,
+          paymentMethodId: paymentMethodId || null,
+        });
+        if (r.ok) onClose();
         else setError(r.error);
       } catch (err) {
         unstable_rethrow(err);
@@ -40,30 +118,30 @@ export function SettleButton({ personId, personName, type, amountCents, paymentM
   }
 
   return (
-    <>
-      <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" className="btn-primary w-full">
-        Registrar acerto
-      </button>
-      {open ? (
-        <Sheet
-          title={repasse ? `Transferir para ${personName}` : `Receber de ${personName}`}
-          onClose={() => setOpen(false)}
-          onSubmit={save}
-          error={error}
-          footer={
-            <button type="submit" disabled={pending} className="btn-primary flex-1">
-              {pending ? "Salvando…" : "Registrar acerto"}
-            </button>
-          }
-        >
-          <div className="flex flex-col gap-4">
-            <p className="text-sm text-ink-2">
-              {repasse
-                ? `Grava, já pago hoje, o repasse do dinheiro de ${personName} que estava com você. O saldo dela volta a zero.`
-                : `Grava, já recebido hoje, o que ${personName} te devolveu. O saldo dela volta a zero.`}{" "}
-              Para um acerto parcial, diminua o valor (até {formatBRL(amountCents)}).
-            </p>
-            <Field label="Valor (R$)">
+    <Sheet
+      title={text.title}
+      onClose={onClose}
+      onSubmit={save}
+      error={error}
+      footer={
+        <button type="submit" disabled={pending} className="btn-primary flex-1">
+          {pending ? "Salvando…" : text.submit}
+        </button>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <p className="text-sm text-ink-2">{text.body}</p>
+        {openCount > 0 ? (
+          <p className="rounded-2xl bg-warning-soft px-4 py-3 text-sm text-warning">
+            {openCount === 1 ? "Ainda há 1 lançamento" : `Ainda há ${openCount} lançamentos`} de {label} em aberto. O valor considera só o
+            que já foi recebido e pago; o que acontecer depois volta a aparecer no mês.
+          </p>
+        ) : null}
+        {mode === "carry" ? (
+          <p className="tabular text-3xl font-semibold tracking-tight">{formatBRL(amountCents)}</p>
+        ) : (
+          <>
+            <Field label={`Valor (R$), até ${formatBRL(amountCents)}`}>
               <input
                 className="field tabular"
                 inputMode="decimal"
@@ -73,7 +151,7 @@ export function SettleButton({ personId, personName, type, amountCents, paymentM
                 required
               />
             </Field>
-            <Field label={repasse ? "Saiu de qual conta" : "Entrou em qual conta"}>
+            <Field label={text.account ?? ""}>
               <select className="field" value={paymentMethodId} onChange={(e) => setPaymentMethodId(e.target.value)}>
                 <option value="">Nenhuma</option>
                 {paymentMethods.map((p) => (
@@ -83,9 +161,9 @@ export function SettleButton({ personId, personName, type, amountCents, paymentM
                 ))}
               </select>
             </Field>
-          </div>
-        </Sheet>
-      ) : null}
-    </>
+          </>
+        )}
+      </div>
+    </Sheet>
   );
 }

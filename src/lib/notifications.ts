@@ -5,7 +5,9 @@ import type { Prisma } from "../generated/prisma/client";
 import type { ChangeText } from "./change-text";
 import { db } from "./db";
 import { formatBRL, toCents } from "./money";
-import { dateToMonthKey, monthToDate, type MonthKey } from "./month";
+import { addMonths, currentMonthKey, dateToMonthKey, monthToDate, type MonthKey } from "./month";
+import { monthName, settlementNotice } from "./person-month";
+import type { StatementItem } from "./person-statement";
 import { pushChanges } from "./push";
 import { billDates, dateFromDueKey, dueDate, dueKey, dueTitle, dueWhen } from "./reminders";
 
@@ -131,6 +133,72 @@ export async function syncDueNotifications(householdId: string, now: Date = new 
     if (stale.length > 0) {
       await db.notification.updateMany({ where: { id: { in: stale.map((n) => n.id) } }, data: { readAt: now } });
     }
+  }
+  await syncSettlementNotifications(householdId, now);
+}
+
+/** Pessoa e mês de um aviso de acerto, tirados da chave: "acerto:{pessoa}:{mês}:{valor}:{usuário}". */
+export function settlementKeyParts(key: string | null): { personId: string; month: MonthKey } | null {
+  const m = key?.match(/^acerto:([^:]+):(d{4}-d{2}):/);
+  return m ? { personId: m[1], month: m[2] as MonthKey } : null;
+}
+
+/**
+ * Avisa quando o mês de uma pessoa pode ser acertado (tudo aconteceu, ou o mês acabou) e ainda
+ * sobra ou falta dinheiro dela. Olha os três últimos meses; o aviso some quando o mês é acertado.
+ * O valor entra na chave: se mudar, o aviso antigo dá lugar a um novo.
+ */
+async function syncSettlementNotifications(householdId: string, now: Date): Promise<void> {
+  const current = currentMonthKey(now);
+  const months = [addMonths(current, -2), addMonths(current, -1), current];
+  const [rows, members, open] = await Promise.all([
+    db.transaction.findMany({
+      where: { householdId, ownerId: { not: null }, month: { in: months.map(monthToDate) } },
+      select: { ownerId: true, month: true, type: true, status: true, amount: true, isSettlement: true, owner: { select: { name: true } } },
+    }),
+    db.householdMember.findMany({ where: { householdId }, select: { userId: true } }),
+    db.notification.findMany({ where: { householdId, type: "SETTLEMENT", readAt: null }, select: { id: true, dedupeKey: true } }),
+  ]);
+
+  const groups = new Map<string, { personId: string; name: string; month: MonthKey; items: StatementItem[] }>();
+  for (const t of rows) {
+    const month = dateToMonthKey(t.month);
+    const k = `${t.ownerId}:${month}`;
+    const g = groups.get(k) ?? { personId: t.ownerId!, name: t.owner?.name ?? "", month, items: [] };
+    g.items.push({ type: t.type, status: t.status, amountCents: toCents(t.amount), isSettlement: t.isSettlement });
+    groups.set(k, g);
+  }
+
+  const wanted = [...groups.values()].flatMap((g) => {
+    const s = settlementNotice(g.items, g.month, current);
+    if (!s) return [];
+    const signed = s.type === "EXPENSE" ? s.amountCents : -s.amountCents;
+    return members.map(({ userId }) => ({
+      householdId,
+      userId,
+      type: "SETTLEMENT" as const,
+      // sem valor no título: ele também vai para a tela bloqueada do celular
+      title: `${g.name}: acerto de ${monthName(g.month).replace(/ de d+$/, "")}`.slice(0, 255),
+      detail: `${s.type === "EXPENSE" ? "Devolver" : "Cobrar"} ${formatBRL(s.amountCents)}`,
+      month: monthToDate(g.month),
+      dedupeKey: `acerto:${g.personId}:${g.month}:${signed}:${userId}`,
+    }));
+  });
+  if (wanted.length > 0) {
+    const existing = await db.notification.findMany({
+      where: { dedupeKey: { in: wanted.map((w) => w.dedupeKey) } },
+      select: { dedupeKey: true },
+    });
+    const have = new Set(existing.map((e) => e.dedupeKey));
+    const missing = wanted.filter((w) => !have.has(w.dedupeKey));
+    if (missing.length > 0) await db.notification.createMany({ data: missing, skipDuplicates: true });
+  }
+
+  // mês acertado ou valor mudado: o aviso antigo deixa de contar
+  const keep = new Set(wanted.map((w) => w.dedupeKey));
+  const stale = open.filter((n) => !n.dedupeKey || !keep.has(n.dedupeKey));
+  if (stale.length > 0) {
+    await db.notification.updateMany({ where: { id: { in: stale.map((n) => n.id) } }, data: { readAt: now } });
   }
 }
 

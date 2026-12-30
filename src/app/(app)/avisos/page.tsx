@@ -4,12 +4,19 @@ import { PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth/require-user";
 import { db } from "@/lib/db";
 import { dateToMonthKey } from "@/lib/month";
-import { NOTIFICATION_DAYS, notificationCutoff, syncDueNotifications } from "@/lib/notifications";
+import { NOTIFICATION_DAYS, notificationCutoff, settlementKeyParts, syncDueNotifications } from "@/lib/notifications";
 import { NotificationList } from "./notification-list";
 
 export const metadata: Metadata = { title: "Notificações" };
 
 const LIMIT = 200;
+
+/** Aonde o aviso leva: o mês; no de acerto, o mês já filtrado pela pessoa. */
+function notificationHref(type: string, month: Date | null, dedupeKey: string | null): string | null {
+  const person = type === "SETTLEMENT" ? settlementKeyParts(dedupeKey) : null;
+  if (person) return `/mes/${person.month}?de=${person.personId}`;
+  return month ? `/mes/${dateToMonthKey(month)}` : null;
+}
 
 export default async function NotificationsPage({ searchParams }: PageProps<"/avisos">) {
   const user = await requireUser();
@@ -53,7 +60,7 @@ export default async function NotificationsPage({ searchParams }: PageProps<"/av
           type: n.type,
           title: n.title,
           detail: n.detail,
-          month: n.month ? dateToMonthKey(n.month) : null,
+          href: notificationHref(n.type, n.month, n.dedupeKey),
           when: fmt.format(n.createdAt),
           read: n.readAt !== null,
         }))}

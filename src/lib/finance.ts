@@ -3,6 +3,7 @@ import { openingFor, summarize, type MonthSummary, type OpeningBalance } from ".
 import { db } from "./db";
 import { toCents } from "./money";
 import { ownerWhere, type OwnerFilter } from "./owner";
+import { personDoneBalance } from "./person-balance";
 import {
   addMonths,
   compareMonths,
@@ -88,6 +89,8 @@ export type MonthView = {
   opening: OpeningBalance | null;
   /** Saldo acumulado até o fim deste mês. */
   accumulatedCents: number;
+  /** Só com filtro de pessoa: o que ficou sem acerto nos meses anteriores (positivo = devolver a ela). */
+  personPreviousDoneCents: number | null;
 };
 
 export async function getOpeningBalance(householdId: string): Promise<OpeningBalance | null> {
@@ -107,7 +110,7 @@ export async function getMonthView(householdId: string, month: MonthKey, owner: 
   const opening = owner.kind === "pessoa" ? null : openingFor(month, await getOpeningBalance(householdId));
   const whose = ownerWhere(owner);
 
-  const [rows, before] = await Promise.all([
+  const [rows, before, personPreviousDoneCents] = await Promise.all([
     db.transaction.findMany({
       where: { householdId, month: monthDate, ...whose },
       include: {
@@ -122,6 +125,7 @@ export async function getMonthView(householdId: string, month: MonthKey, owner: 
       where: { householdId, ...whose, month: { lt: monthDate, ...(opening ? { gte: monthToDate(opening.startMonth) } : {}) } },
       _sum: { amount: true },
     }),
+    owner.kind === "pessoa" ? personDoneBalance(householdId, owner.id, month) : Promise.resolve(null),
   ]);
 
   const entries: EntryView[] = rows.map((t) => ({
@@ -157,6 +161,7 @@ export async function getMonthView(householdId: string, month: MonthKey, owner: 
     previousBalanceCents,
     opening,
     accumulatedCents: previousBalanceCents + summary.balanceCents,
+    personPreviousDoneCents,
   };
 }
 

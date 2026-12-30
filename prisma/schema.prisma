@@ -274,6 +274,8 @@ enum NotificationType {
   DUE
   /// Alteração feita por outra pessoa da família.
   CHANGE
+  /// Mês de uma pessoa (ex.: Mãe) pronto para acertar: devolver a ela ou cobrar dela.
+  SETTLEMENT
 }
 
 /// Uma linha por destinatário. O texto é gravado pronto: continua legível se o item for excluído.

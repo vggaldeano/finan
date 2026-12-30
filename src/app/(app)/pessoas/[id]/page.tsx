@@ -5,11 +5,11 @@ import { IconChevronLeft } from "@/components/icons";
 import { Empty, SectionTitle } from "@/components/ui";
 import { requireUser } from "@/lib/auth/require-user";
 import { db } from "@/lib/db";
-import { getPaymentMethods } from "@/lib/finance";
 import { formatBRL, toCents } from "@/lib/money";
 import { compareMonths, currentMonthKey, dateToMonthKey, isMonthKey, monthLabel, monthShortLabel, monthToDate } from "@/lib/month";
 import { personTotals, settlementFor } from "@/lib/person-statement";
-import { SettleButton } from "./settle-sheet";
+import { monthClosing } from "@/lib/person-month";
+import { ByMonth } from "./by-month";
 
 export async function generateMetadata({ params }: PageProps<"/pessoas/[id]">): Promise<Metadata> {
   const { id } = await params;
@@ -43,15 +43,12 @@ export default async function PersonPage({ params, searchParams }: PageProps<"/p
   if (!person) notFound();
   const current = currentMonthKey();
 
-  const [all, paymentMethods] = await Promise.all([
-    db.transaction.findMany({
-      // o futuro previsto (fixos gerados meses à frente) não entra: só até o mês atual
-      where: { householdId: user.householdId, ownerId: person.id, month: { lte: monthToDate(current) } },
-      include: { paymentMethod: { select: { name: true } } },
-      orderBy: [{ month: "asc" }, { dueDay: "asc" }, { createdAt: "asc" }],
-    }),
-    getPaymentMethods(user.householdId),
-  ]);
+  const all = await db.transaction.findMany({
+    // o futuro previsto (fixos gerados meses à frente) não entra: só até o mês atual
+    where: { householdId: user.householdId, ownerId: person.id, month: { lte: monthToDate(current) } },
+    include: { paymentMethod: { select: { name: true } } },
+    orderBy: [{ month: "asc" }, { dueDay: "asc" }, { createdAt: "asc" }],
+  });
   const rows: Row[] = all.map((t) => ({
     id: t.id,
     type: t.type,
@@ -86,6 +83,10 @@ export default async function PersonPage({ params, searchParams }: PageProps<"/p
   const incomes = inPeriod.filter((r) => r.type === "INCOME");
   const expenses = inPeriod.filter((r) => r.type === "EXPENSE");
   const pendingCents = overall.balanceCents - overall.doneBalanceCents;
+  // fechamento de cada mês, do mais recente para o mais antigo
+  const byMonth = new Map<string, Row[]>();
+  for (const r of rows) byMonth.set(r.month, [...(byMonth.get(r.month) ?? []), r]);
+  const months = [...byMonth.entries()].reverse().map(([month, items]) => ({ month, closing: monthClosing(items) }));
 
   return (
     <div>
@@ -100,7 +101,7 @@ export default async function PersonPage({ params, searchParams }: PageProps<"/p
         <div className="flex flex-col gap-3 lg:sticky lg:top-6">
           <section className="rounded-3xl bg-hero p-5 text-hero-ink">
             <h2 className="text-sm text-hero-ink-2">
-              {settlement === null ? "Tudo acertado" : settlement.type === "EXPENSE" ? `Transferir para ${person.name}` : `Cobrar de ${person.name}`}
+              {settlement === null ? "Tudo acertado" : settlement.type === "EXPENSE" ? `Com você, de ${person.name}` : `${person.name} te deve`}
             </h2>
             <p className={`mt-0.5 text-4xl font-semibold tracking-tight ${settlement?.type === "INCOME" ? "text-hero-negative" : ""}`}>
               {formatBRL(Math.abs(overall.doneBalanceCents))}
@@ -111,8 +112,9 @@ export default async function PersonPage({ params, searchParams }: PageProps<"/p
                 : settlement.type === "EXPENSE"
                   ? "Entrou mais dinheiro dela do que saiu."
                   : "Saiu mais dinheiro dela do que entrou: você adiantou."}{" "}
-              Conta só o que já foi recebido ou pago.
+              Soma todos os meses, só com o que já foi recebido ou pago.
             </p>
+            <p className="mt-2 text-sm text-hero-ink-2">O acerto é feito mês a mês, na tela do mês de {person.name}.</p>
             {pendingCents !== 0 ? (
               <p className="tabular mt-3 border-t border-hero-2 pt-3 text-sm">
                 <span className="text-hero-ink-2">Ainda previsto até {monthShortLabel(current)}: </span>
@@ -123,18 +125,11 @@ export default async function PersonPage({ params, searchParams }: PageProps<"/p
               </p>
             ) : null}
           </section>
-          {settlement ? (
-            <SettleButton
-              personId={person.id}
-              personName={person.name}
-              type={settlement.type}
-              amountCents={settlement.amountCents}
-              paymentMethods={paymentMethods.map((p) => ({ id: p.id, name: p.name }))}
-            />
-          ) : null}
         </div>
 
         <div className="mt-6 flex flex-col gap-6 lg:mt-0">
+          <ByMonth personId={person.id} months={months} />
+
           <section>
             <form className="card flex flex-wrap items-end gap-3 p-4" action={`/pessoas/${person.id}`}>
               <label className="flex min-w-0 flex-1 flex-col gap-1.5">

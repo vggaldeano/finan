@@ -61,7 +61,8 @@ export function settlementFor(balanceCents: number): { type: "INCOME" | "EXPENSE
   return balanceCents > 0 ? { type: "EXPENSE", amountCents: balanceCents } : { type: "INCOME", amountCents: -balanceCents };
 }
 
-/** "Repasse para a Mãe" / "Reembolso da Mãe". */
-export function settlementDescription(type: "INCOME" | "EXPENSE", personName: string): string {
-  return type === "EXPENSE" ? `Repasse para ${personName}` : `Reembolso de ${personName}`;
+/** "Repasse para Mãe" / "Reembolso de Mãe"; com o mês fechado: "Repasse para Mãe, janeiro de 2027". */
+export function settlementDescription(type: "INCOME" | "EXPENSE", personName: string, monthName?: string): string {
+  const base = type === "EXPENSE" ? `Repasse para ${personName}` : `Reembolso de ${personName}`;
+  return monthName ? `${base}, ${monthName}` : base;
 }

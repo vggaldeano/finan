@@ -2,20 +2,25 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { IconClock, IconPencil } from "@/components/icons";
+import { IconClock, IconPencil, IconUser } from "@/components/icons";
 import { Empty, Message } from "@/components/ui";
-import type { MonthKey } from "@/lib/month";
 import { markAllRead, markRead } from "./actions";
 
 type Item = {
   id: string;
-  type: "DUE" | "CHANGE";
+  type: "DUE" | "CHANGE" | "SETTLEMENT";
   title: string;
   detail: string | null;
-  month: MonthKey | null;
+  href: string | null;
   when: string;
   read: boolean;
 };
+
+const KINDS = {
+  DUE: { icon: IconClock, cls: "bg-warning-soft text-warning", sr: "Conta a vencer." },
+  CHANGE: { icon: IconPencil, cls: "bg-info-soft text-info", sr: "Alteração." },
+  SETTLEMENT: { icon: IconUser, cls: "bg-brand-soft text-brand", sr: "Acerto com pessoa." },
+} as const;
 
 export function NotificationList({ items, newest, emptyText }: { items: Item[]; newest: string | null; emptyText: string }) {
   const router = useRouter();
@@ -30,7 +35,7 @@ export function NotificationList({ items, newest, emptyText }: { items: Item[]; 
         const r = await markRead({ id: item.id });
         if (!r.ok) return setError(r.error);
       }
-      if (item.month) router.push(`/mes/${item.month}`);
+      if (item.href) router.push(item.href);
     });
   }
 
@@ -60,17 +65,16 @@ export function NotificationList({ items, newest, emptyText }: { items: Item[]; 
       ) : null}
       <ul className="card rows overflow-hidden">
         {items.map((n) => {
-          const Icon = n.type === "DUE" ? IconClock : IconPencil;
+          const kind = KINDS[n.type];
+          const Icon = kind.icon;
           return (
             <li key={n.id}>
               <button onClick={() => open(n)} disabled={pending} className="flex w-full items-start gap-3 px-4 py-3.5 text-left">
                 <span
-                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${
-                    n.type === "DUE" ? "bg-warning-soft text-warning" : "bg-info-soft text-info"
-                  }`}
+                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${kind.cls}`}
                 >
                   <Icon width={20} height={20} />
-                  <span className="sr-only">{n.type === "DUE" ? "Conta a vencer." : "Alteração."}</span>
+                  <span className="sr-only">{kind.sr}</span>
                 </span>
                 <span className="min-w-0 flex-1">
                   {n.read ? null : <span className="sr-only">Não lida. </span>}
